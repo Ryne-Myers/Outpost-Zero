@@ -106,26 +106,41 @@ function scenario(name,p) {
     const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)};
     const w=names.map((_,i)=>skillOpen(i)?(weights[i]||1):0),sum=w.reduce((a,b)=>a+b,0);
     s.a=w.map(v=>Math.floor(cap()*v/sum));s.a[0]+=cap()-s.a.reduce((a,b)=>a+b,0);
-    // Buy research through the real engine; focus the first eligible missing material.
+    // Keep policy behavior explicit: target reachable research, recursively
+    // schedule its inputs, and avoid starving the desired recipe in shared slots.
+    for(const t of technologies)if(canTech(t))unlock(technologies.indexOf(t));
     const pending=technologies.filter(t=>!has(t[0])&&t[2].every(has));
-    for(const t of pending){if(canTech(t))unlock(technologies.indexOf(t))}
-    const target=technologies.find(t=>!has(t[0])&&t[2].every(has));
     const open=Object.keys(recipes).filter(recipeOpen);
-    let desired='steel';
-    if(mode!=='inexperienced'&&target){
-      const needed=Object.entries(techCosts(target)).filter(([j,v])=>s.r[j]<v);
-      const missing=needed.map(([j])=>open.find(id=>recipes[id].out===Number(j))).filter(Boolean);
-      desired=missing[0]||'steel';
-      if(recipes[desired])for(const [j,v] of Object.entries(recipes[desired].input)){
-        if(s.r[j]<v*10){const dependency=open.find(id=>recipes[id].out===Number(j));if(dependency)desired=dependency;}
-      }
+    const target=pending.find(t=>Object.entries(techCosts(t)).every(([j,v])=>v<=storage()||Number(j)===11))||pending[0];
+    const needs=new Map();
+    function demand(j,amount,depth=0){
+      if(depth>8)return;
+      const missing=Math.max(0,amount-s.r[j]);if(missing<=0)return;
+      const id=open.find(k=>recipes[k].out===Number(j));if(!id)return;
+      needs.set(id,(needs.get(id)||0)+missing);
+      for(const [k,v] of Object.entries(industrialRecipe(id).input))demand(Number(k),missing*v*industrialEfficiency(id),depth+1);
     }
-    if(mode==='explorer'&&has('launch')&&s.r[10]<60&&open.includes('fuel'))desired='fuel';
-    setRecipes([desired,'steel',...open.filter(id=>id!==desired)]);
-    if(s.r[3]<50&&has('grid'))s.active[1]='efficient';
-    if(s.encounter!==null)resolveEncounter(true);
-    if(mode==='explorer'&&has('launch')&&!s.expedition&&s.encounter===null)launch(0);
-    const next=order.find(i=>affordable(i));if(next!==undefined)start(next);
+    if(target)for(const [j,v] of Object.entries(techCosts(target)))demand(Number(j),v);
+    if(has('launch')&&s.r[11]<30)demand(10,mode==='explorer'?120:30);
+    const desired=[...needs.keys()].reverse();
+    if(mode==='inexperienced')setRecipes(['steel']);
+    else {
+      const list=[...new Set([...desired,'steel'])].slice(0,recipeSlots());
+      setRecipes(list);
+      if(has('industrial82'))for(const id of list)industrialState().weights[id]=desired.includes(id)?5:1;
+    }
+    if(has('grid'))s.active[1]='efficient';
+    if(s.encounter!==null)resolveEncounter(mode==='explorer'||mode==='optimizer');
+    if(mode!=='inexperienced'&&has('launch')&&!s.expedition&&s.encounter===null&&(mode==='explorer'||s.r[11]<30))launch(0);
+    // Upgrade storage when the next reachable technology cannot fit.
+    // Protect power before expanding demand. Less experienced players retain
+    // their deliberately inefficient behavior for recovery testing.
+    let choices=order.slice();
+    if(mode!=='inexperienced'){
+      if(target&&Object.entries(techCosts(target)).some(([j,v])=>Number(j)!==11&&v>storage()))choices=[5,...choices.filter(i=>i!==5)];
+      if(s.r[3]<Math.max(100,storage()*.03))choices=[1,...choices.filter(i=>i!==1)];
+    }
+    const next=choices.find(i=>affordable(i));if(next!==undefined)start(next);
   })()`;
   // Tick via the exact engine's one-second path; decisions happen only at policy check-ins.
   for(let t=0;t<seconds;){
