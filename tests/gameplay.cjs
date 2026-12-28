@@ -14,7 +14,7 @@ assert(Number.isFinite(hours) && hours > 0 && hours <= 720);
 const seconds = Math.floor(hours * 3600);
 const policyArg=process.argv.find(x=>x.startsWith('--policy='))?.split('=')[1];
 const variant=process.argv.find(x=>x.startsWith('--variant='))?.split('=')[1]||'baseline';
-assert(['baseline','power','construction','combined'].includes(variant));
+assert(['baseline','skill3','commissionFocus','both'].includes(variant));
 function engine(saved) {
   const store = new Map(saved ? [['outpost-zero-v4', JSON.stringify(saved)]] : []);
   const ctx = vm.createContext({console,localStorage:{
@@ -93,16 +93,16 @@ test('logistics state survives migration and full inventory lowers idle draw',()
 });
 
 test('advanced construction uses components and respects automatic reserves',()=>{
-  const e=engine();e.run("s.unlocked.frontier=true;s.unlocked.rules=true;s.l[0]=40;s.l[5]=50;s.r.fill(storage());s.r[6]=0;");
+  const e=engine();e.run("s.unlocked.frontier=true;s.unlocked.rules=true;s.command94.tier=3;s.l[0]=40;s.l[5]=50;s.r.fill(storage());s.r[6]=0;");
   assert.equal(e.run('affordable(0)'),false);
   e.run('s.r[6]=storage();s.r[7]=storage();s.reserves[6]=s.r[6]');
-  assert.equal(e.run("ai86Action({kind:'build',target:'0'})"),false);
+  assert.equal(e.run("ai86Action({kind:'build',target:'0',limit:41})"),false);
   e.run('s.reserves[6]=0');const before=e.state(),cost=JSON.parse(e.run('JSON.stringify(cost(0))'));
   assert(cost[6]>0&&cost[7]>0);assert(e.run('start(0)'));const after=e.state();
   for(const i of [6,7])assert.equal(before.r[i]-after.r[i],cost[i]);
 });
 test('scientific investment respects opt-in, reserves and pause; retains progress',()=>{
-  const e=engine();e.run("s.unlocked.frontier=true;s.l[5]=20;s.r.fill(storage());research93Step(300,1)");
+  const e=engine();e.run("s.unlocked.frontier=true;s.command94.investment=1;s.l[5]=20;s.r.fill(storage());research93Step(300,1)");
   assert.equal(e.state().economy93.rank,0);
   e.run("s.economy93.enabled=true;s.reserves[4]=s.r[4];research93Step(300,1)");
   assert.equal(e.state().economy93.rank,0);
@@ -115,10 +115,118 @@ test('scientific investment respects opt-in, reserves and pause; retains progres
   assert.equal(e.state().economy93.rank,1);assert(Math.abs(e.run("extraBoost('research')")/before-1.02)<1e-8);
 });
 test('recipe guidance remains opt-in and excludes paused recipes',()=>{
-  const e=engine();e.run("s.unlocked.survey=true;s.unlocked.fabrication=true;s.unlocked.rules=true;s.r[4]=500;s.r[2]=50;s.r[5]=0;s.r[6]=0;s.t=15");
+  const e=engine();e.run("s.unlocked.survey=true;s.unlocked.fabrication=true;s.unlocked.computing=true;s.unlocked.rules=true;s.command94.tier=2;s.command94.research='electronics';s.r[4]=500;s.r[2]=50;s.r[5]=0;s.r[6]=0;s.t=15");
   const before=e.run('JSON.stringify(recipeList())');e.run('guide93Step()');assert.equal(e.run('JSON.stringify(recipeList())'),before);
   e.run("s.economy93.guide=true;s.pausedActivities.circuits=true;guide93Step()");
   assert.equal(e.run("recipeList()[0]==='circuits'"),false);
+});
+
+test('command commissioning requires tech, skill, facility and reserve-safe materials',()=>{
+  const e=engine();assert.equal(e.run('ready94()'),false);
+  e.run("s.unlocked.automation=true;s.l[6]=1;s.xp[3]=1e6;s.r.fill(storage());s.reserves[2]=s.r[2]");
+  assert.equal(e.run('ready94()'),false);e.run('s.reserves[2]=0');assert(e.run('ready94()'));
+  const before=e.state();e.run('commission94()');assert.equal(e.state().r[2],before.r[2]-75);
+  assert.equal(e.state().command94.tier,0);e.run('s.paused[3]=true;commission94Step(60)');
+  assert.equal(e.state().command94.project.left,60);e.run('s.paused[3]=false;commission94Step(30)');
+  assert.equal(engine(e.state()).state().command94.project.left,30);
+  e.run('commission94Step(30)');assert.equal(e.state().command94.tier,1);assert(e.run('commissioned94(1)'));
+  assert(e.state().discoveries.some(x=>x.includes('Basic Automation commissioned')));
+});
+test('bounded construction completes only selected facility and preserves reserves',()=>{
+  const e=engine();e.run("s.unlocked.automation=true;s.command94.tier=1;s.l[5]=10;s.r.fill(storage());set94Build(0,2);enable94Build(true);s.reserves[0]=s.r[0]");
+  e.run('build94Step()');assert.equal(e.state().queue,null);
+  e.run('s.reserves[0]=0;build94Step()');assert.equal(e.state().queue.i,0);
+  e.run('elapsedStep(120)');assert.equal(e.state().l[0],2);assert.equal(e.state().auto,false);
+  assert.deepEqual(e.state().l.slice(1),[1,1,1,1,10,0]);
+});
+test('research objective waits for permission, stops on readiness and restores recipes',()=>{
+  const e=engine();e.run("s.unlocked.computing=true;s.unlocked.rules=true;s.unlocked.fabrication=true;s.unlocked.survey=true;s.command94.tier=2;s.l[5]=20;s.r.fill(storage());set94Research('electronics',true)");
+  assert.equal(e.state().command94.purchase,false);e.run('objective94Step()');
+  assert.equal(e.state().economy93.guide,false);assert.equal(!!e.state().unlocked.electronics,false);
+  e.run("s.command94.tier=3;set94Research('electronics',true);s.reserves[5]=s.r[5];objective94Step()");
+  assert.equal(!!e.state().unlocked.electronics,false);e.run('s.reserves[5]=0;objective94Step()');
+  assert.equal(e.state().unlocked.electronics,true);assert.equal(e.state().economy93.guide,false);
+  assert.equal(!!e.state().unlocked.neural,false);assert.equal(e.run('recipeList()[0]'),'steel');
+});
+test('migration preserves earned capabilities but disables unbounded orders',()=>{
+  const e=engine();e.run("s.unlocked.automation=true;s.unlocked.computing=true;s.unlocked.rules=true;s.auto=true;s.economy93.guide=true;s.economy93.enabled=true;s.economy93.rank=4");
+  const old=e.state();delete old.command94;const restored=engine(old).state();
+  assert.equal(restored.command94.tier,3);assert.equal(restored.auto,false);assert.equal(restored.economy93.guide,false);assert.equal(restored.economy93.enabled,false);assert.equal(restored.command94.investment,4);
+  assert.deepEqual(restored.r,old.r);assert.deepEqual(restored.unlocked,old.unlocked);
+});
+
+test('commissioning checklist matches actual eligibility and protected reserves',()=>{
+  const e=engine();assert.equal(e.run('tiers94[0].level'),3);
+  assert.equal(e.run('commission94Requirements().every(x=>x.ok)'),false);
+  e.run("s.unlocked.automation=true;s.l[6]=1;s.xp[3]=1e6;s.r.fill(storage());s.reserves[2]=s.r[2]");
+  assert.equal(e.run("commission94Requirements().find(x=>x.material===2).ok"),false);
+  assert.equal(e.run('ready94()'),false);
+  e.run('s.reserves[2]=0');assert(e.run('commission94Requirements().every(x=>x.ok)'));assert(e.run('ready94()'));
+});
+test('return briefing reports actual changes and persists until acknowledged',()=>{
+  const e=engine();e.run("const beforeBrief=snapshot94();s.l[0]+=2;s.unlocked.survey=true;s.discoveries.push('Test discovery');report94('Test objective complete');return94(beforeBrief,3600)");
+  const b=e.state().briefing94;
+  assert.equal(b.seconds,3600);assert.equal(b.builds,2);assert.deepEqual(b.tech,['Mineral surveying']);assert.deepEqual(b.discoveries,['Test discovery']);assert.deepEqual(b.events,['Test objective complete']);
+  assert.deepEqual(engine(e.state()).state().briefing94,b);
+  e.run('const nextBrief=snapshot94();return94(nextBrief,120,true)');
+  const next=e.state().briefing94;assert.equal(next.seconds,3720);assert.equal(next.builds,2);assert.equal(next.limited,true);assert.deepEqual(next.events,b.events);
+  const state=e.state();e.run('briefing94Signals()');assert.deepEqual(e.state(),state,'reading signals must not change gameplay');
+  e.run('dismiss94Briefing()');assert.equal(e.state().briefing94,null);assert.equal(engine(e.state()).state().briefing94,null);
+});
+test('return briefing records offline commissioning without taking decisions',()=>{
+  const e=engine();e.run("s.unlocked.automation=true;s.l[6]=1;s.xp[3]=1e6;s.r.fill(storage());commission94();const beforeOffline=snapshot94();elapsedStep(120);return94(beforeOffline,120);s.encounter=0");
+  const state=e.state();assert.equal(state.command94.tier,1);assert(state.briefing94.events.includes('Basic Automation commissioned'));
+  assert(state.briefing94.discoveries.some(x=>x.includes('Basic Automation commissioned')));
+  assert(e.run("briefing94Signals().some(x=>x.page==='explore')"));
+  assert.equal(e.state().encounter,0);assert.equal(e.state().auto,false);
+});
+
+// Synthetic mature worlds exercise mechanics not reached by early-game policies.
+function matureWorld(e){e.run("s.unlocked.network=true;s.unlocked.legacy=true;s.l[5]=30;s.r.fill(storage());s.worlds.vulcan={travel:0,level:3,stock:6000,power:2,lab:2,cu:0,research:300,auto:false,route:false,cargo:null,ascended:0,build:0,mode:'specialty'}");}
+test('planetary autonomy is earned once; pausing retains achievement and ascension eligibility',()=>{
+  const e=engine();matureWorld(e);e.run("worldAction('vulcan','auto')");assert(e.state().worldOrders94.vulcan.earned);
+  assert.equal(e.state().discoveries.filter(x=>x.includes('Vulcan planetary autonomy achieved')).length,1);
+  e.run("worldAction('vulcan','auto');s.worlds.vulcan.level=10;s.worlds.vulcan.research=1500");
+  assert.equal(e.state().worlds.vulcan.auto,false);assert(e.run("canAscend('vulcan',s.worlds.vulcan)"));
+  e.run("worldAction('vulcan','auto')");assert.equal(e.state().discoveries.filter(x=>x.includes('Vulcan planetary autonomy achieved')).length,1);
+  assert(e.state().worlds.vulcan.auto);
+});
+test('planetary development target applies to Origin-funded and local settlement expansion',()=>{
+  const e=engine();matureWorld(e);e.run("worldAction('vulcan','auto');setWorld94('vulcan','target',4);s.worlds.vulcan.stock=localCap(s.worlds.vulcan);s.reserves[2]=s.r[2];networkStep(1,1,Array(18).fill(0))");
+  assert.equal(e.state().worlds.vulcan.build,0);
+  e.run("s.worlds.vulcan.civ84={pop:20,food:200,materials:2000,housing:1,environment:0,policy:'balanced',localBuild:true};networkStep(1,1,Array(18).fill(0))");
+  assert.equal(e.state().worlds.vulcan.build,120);
+  e.run("networkStep(120,1,Array(18).fill(0));s.worlds.vulcan.civ84.materials=2000;s.reserves[2]=0;s.worlds.vulcan.stock=localCap(s.worlds.vulcan);networkStep(1,1,Array(18).fill(0))");
+  assert.equal(e.state().worlds.vulcan.level,4);assert.equal(e.state().worlds.vulcan.build,0);
+  assert(e.state().command94.log.some(x=>x.msg.includes('Vulcan reached development level 4')));
+});
+test('automatic trade respects fuel authorization, destination demand, incoming cargo and reserves',()=>{
+  const e=engine();matureWorld(e);e.run("s.r[2]=0;s.r[10]=1000;worldAction('vulcan','route')");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  e.run("setWorld94('vulcan','fuelBudget',50);s.reserves[10]=1000");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  e.run("s.reserves[10]=0;s.r[2]=storage()*.75");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  e.run("s.r[2]=storage()*.75-300;s.worlds.eden={cargo:{out:2,qty:250}}");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  e.run("delete s.worlds.eden");
+  assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"));assert(Math.abs(e.state().worlds.vulcan.cargo.qty-300)<1e-7,'Cargo quantity within floating-point tolerance');
+  assert.equal(e.state().r[10],950);assert.equal(e.state().worldOrders94.vulcan.fuelSpent,50);
+  const saved=e.state();assert.deepEqual(engine(saved).state().worldOrders94,saved.worldOrders94);
+  e.run("s.worlds.vulcan.cargo=null;s.r[2]=0");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  assert(e.run("briefing94Signals().some(x=>x.page==='planets')"));
+  assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,false)"));assert.equal(e.state().worldOrders94.vulcan.fuelSpent,50);
+});
+test('older planetary saves retain assets but require new shipping authorization',()=>{
+  const e=engine();matureWorld(e);e.run("s.worlds.vulcan.auto=true;s.worlds.vulcan.route=true;s.worlds.vulcan.cargo={out:2,qty:200,left:120}");
+  const old=e.state();delete old.worldOrders94;const restored=engine(old).state();
+  assert(restored.worldOrders94.vulcan.earned);assert.equal(restored.worldOrders94.vulcan.fuelBudget,0);assert.deepEqual(restored.worlds.vulcan.cargo,old.worlds.vulcan.cargo);
+});
+test('manual route stop survives conditional rules and explicit reauthorization',()=>{
+  const e=engine();matureWorld(e);e.run("setWorld94('vulcan','fuelBudget',100);worldAction('vulcan','route');worldAction('vulcan','route')");
+  assert.equal(e.run("ai86Action({kind:'route',target:'vulcan'})"),false);
+  e.run("worldAction('vulcan','route')");assert(e.state().worlds.vulcan.route);assert.equal(e.state().command94.routeStopped.vulcan,false);
 });
 
 const policies={
@@ -132,13 +240,12 @@ const policies={
 };
 function scenario(name,p) {
   const e=engine();
-  // Experimental overrides only in the headless scenario, not the shipped game.
-  if(variant==='power'||variant==='combined')e.run('const originalDemand93=facilityPowerDemand;facilityPowerDemand=function(u){return originalDemand93(u)*.75}');
-  if(variant==='construction'||variant==='combined')e.run('const originalStart93=start;start=function(i){if(!originalStart93(i))return false;s.queue.left*=1+.045*Math.max(0,s.l[i]-4);return true}');
-  const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};
+  // Isolate the requirement from the player's ability to notice and pursue it.
+  if(variant==='baseline'||variant==='commissionFocus')e.run('tiers94[0].level=5');
+  const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};let firstTierBlockers={};
   e.run('s.auto=false;');
   const act=`(function(){
-    const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)};
+    const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)},focus=${JSON.stringify(['commissionFocus','both'].includes(variant))};
     const w=names.map((_,i)=>skillOpen(i)?(weights[i]||1):0),sum=w.reduce((a,b)=>a+b,0);
     s.a=w.map(v=>Math.floor(cap()*v/sum));s.a[0]+=cap()-s.a.reduce((a,b)=>a+b,0);
     // Keep policy behavior explicit: target reachable research, recursively
@@ -156,8 +263,12 @@ function scenario(name,p) {
       for(const [k,v] of Object.entries(industrialRecipe(id).input))demand(Number(k),missing*v*industrialEfficiency(id),depth+1);
     }
     if(target)for(const [j,v] of Object.entries(techCosts(target)))demand(Number(j),v);
+    const nextTier=tiers94[command94().tier];
+    if(focus&&mode!=='inexperienced'&&nextTier&&has(nextTier.tech)&&!command94().project)for(const [j,v] of Object.entries(nextTier.cost))demand(Number(j),v);
     if(has('frontier')&&mode!=='inexperienced'){const candidate=order.find(i=>!s.queue&&s.l[i]>=20&&s.l[i]<100);if(candidate!==undefined){const prices=cost(candidate);for(const j of [6,7])if(prices[j])demand(j,prices[j]);}}
-    if(has('frontier')&&mode==='scientific'&&typeof economy93==='function')economy93().enabled=true;
+    if(has('frontier')&&mode==='scientific'){command94().investment=10;economy93().enabled=true;}
+    // Explicit player check-in commissions only the next earned capability.
+    if(mode!=='inexperienced'&&ready94())commission94();
     if(has('launch')&&s.r[11]<30)demand(10,mode==='explorer'?120:30);
     const desired=[...needs.keys()].reverse();
     if(mode==='inexperienced')setRecipes(['steel']);
@@ -177,6 +288,7 @@ function scenario(name,p) {
       if(target&&Object.entries(techCosts(target)).some(([j,v])=>Number(j)!==11&&v>storage()))choices=[5,...choices.filter(i=>i!==5)];
       if(s.r[3]<Math.max(100,storage()*.03))choices=[1,...choices.filter(i=>i!==1)];
     }
+    if(focus&&mode!=='inexperienced'&&nextTier&&has(nextTier.tech)&&!command94().project&&s.l[nextTier.facility]<nextTier.fl)choices=[nextTier.facility,...choices.filter(i=>i!==nextTier.facility)];
     const next=choices.find(i=>affordable(i));if(next!==undefined)start(next);
   })()`;
   // Tick via the exact engine's one-second path; decisions happen only at policy check-ins.
@@ -189,15 +301,17 @@ function scenario(name,p) {
       const metrics=JSON.parse(e.run(`(()=>{let z=0,full=Array(labels.length).fill(0);for(let i=0;i<${dt};i++){step(1);if(s.r[3]<1e-7)z++;let max=storage();s.r.forEach((v,j)=>{if(v>=max-1e-7)full[j]++})}return JSON.stringify({z,full})})()`));energyEmptySeconds+=metrics.z;metrics.full.forEach((v,i)=>fullSeconds[i]+=v);
       passed+=dt; t+=dt;
       const st=e.state(),count=st.l.reduce((a,b)=>a+b,0);
+      if(st.unlocked.automation&&st.command94.tier===0&&!st.command94.project){const blockers=JSON.parse(e.run(`JSON.stringify([...(level(3)<tiers94[0].level?['skill']:[]),...(s.l[6]<tiers94[0].fl?['computingCenter']:[]),...Object.entries(tiers94[0].cost).filter(([j,v])=>available(j)<v).map(([j])=>labels[j])])`));for(const k of blockers)firstTierBlockers[k]=(firstTierBlockers[k]||0)+dt;}
       if(count>previous){builds+=count-previous;previous=count;if(!milestones.firstUpgrade)milestones.firstUpgrade=t}
       for(const id of ['automation','frontier','launch','colonyship','network'])if(st.unlocked[id]&&!milestones[id])milestones[id]=t;
+      for(let tier=1;tier<=st.command94.tier;tier++)if(!milestones['commandTier'+tier])milestones['commandTier'+tier]=t;
       invariants(e);
       for(const h of [1,6,24,168,720])if(t>=h*3600&&!checkpoints[h])checkpoints[h]={observedSeconds:t,unlocks:Object.keys(st.unlocked).length,builds,energyEmptySeconds,inventory:st.r.map(n=>Math.round(n*100)/100),fullSeconds:fullSeconds.slice(),storage:e.run('storage()')};
     }
   }
   const st=e.state();
   return {policy:name,variant,hours,unlocks:Object.keys(st.unlocked).length,builds,milestonesObservedSeconds:milestones,
-    energyEmptySeconds,fullSeconds,checkpoints,inventory:st.r.map(n=>Math.round(n*100)/100),levels:st.l,capacity:e.run('cap()'),storage:e.run('storage()')};
+    commandTier:st.command94.tier,firstTierBlockers,energyEmptySeconds,fullSeconds,checkpoints,inventory:st.r.map(n=>Math.round(n*100)/100),levels:st.l,capacity:e.run('cap()'),storage:e.run('storage()')};
 }
 if(policyArg)assert(Object.hasOwn(policies,policyArg),'Unknown policy');
 for(const [name,p] of Object.entries(policies))if(!policyArg||policyArg===name)test('scenario '+name,()=>console.log(JSON.stringify(scenario(name,p))));

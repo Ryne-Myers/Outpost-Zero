@@ -1,6 +1,6 @@
 # Outpost Zero development roadmap
 
-Baseline: main branch, HTML title v0.9.1 — Economic Rebalance, blob d10efc87ea57c4f78a543d77452cb583fe98bb8d. The recovered v0.9.2 Resource Logistics HTML is now committed on develop (161f584db6d58984ab5d5e0710a3311cb21f28eb). Main remains v0.9.1; do not claim v0.9.2 is deployed until reviewed and released.
+Baseline: v0.9.3 — Economic Evolution merged into main via PR #1 (27dfa2c34bcb3ba61b5ea6690fb6f0dbee70d6f0). Automated validation passed; actual Pages deployment and device playtesting remain unverified. v0.9.4 development stays on develop.
 
 ## Workflow
 - main: stable release; develop: integration; feature/*: individual changes.
@@ -30,3 +30,32 @@ Risks to investigate:
 
 ## Release gate
 Syntax and headless smoke tests pass, save round-trip and migration pass, no negative/non-finite resources, no overallocated CU, pause/reserve controls respected, regression comparisons reviewed, mobile smoke test completed, player approval before merging to main. A failed or unrun test is not a pass.
+
+## Automation design audit — v0.9.3 source (approved principle: automate the work, not the gameplay)
+
+| System | Assessment | Next action |
+|---|---|---|
+| Passive discipline operations, CU allocation, recipe weights and stock targets | Fits: player defines production and trade-offs | Retain; explain shortages and capacity |
+| Smart idle power and surplus kits | Fits: routine efficiency, bounded inventory, opt-in conversion | Retain |
+| Scientific investment | Mostly fits: optional capped project, but commits to ten ranks with no selected stopping rank and can compete with research | Add target rank and objective material protection; stop at target |
+| Basic auto-build | Too broad: chooses affordable facilities indefinitely, prioritizes computing/storage with no player-defined stopping level | Require a selected facility and target level, with explicit scope and completion report |
+| Conditional rules | Mostly fits: explicit targets and conditions; build rules repeat without target level and route rules may re-enable a route the player stops | Bound build rules by target; respect explicit manual route stop; preserve explicit one-time research rules |
+| Suggested-research recipe guidance | Too broad: automatically chooses the first reachable technology by tree order and changes recipes repeatedly | Recommendations remain read-only; only plan production for a pinned player-selected objective; stop on completion, preserve original recipe preferences, show blocking requirements |
+| Population autonomy | Fits if bounded: explicit activation, growth limited by housing, food and habitability | Retain, consider player-selected population target; separate from permanent autonomy achievement |
+| Planetary cargo routes and auto-upgrades | Mostly fits: player chooses route, world and mode, with level caps | Add delivery demand and fuel budget; expose world targets earlier and allow pausing without losing ascension eligibility |
+| Stellar infrastructure automation | Fits with limits: explicitly enabled per world, targets bounded | Retain; show costs, goal and completion |
+| Mastery projects | Fits: explicit training selection and finite completion; currently requires manual stop after completion | Make completion visible, offer optional resume of previous activity chosen before training |
+| Expeditions, fleet dispatch, patrols, colony launches, doctrine, specialization, relic upgrades, stellar projects and ascension | Fits: manually chosen strategic actions, time passes offline, discoveries and irreversible decisions require player action | Preserve player authority; do not add autonomous exploration encounter choices or ascension |
+
+### Acceptance criteria for future automation
+- Player chooses objective, scope, permissions and stopping condition. Suggestions alone cannot change production or spend materials.
+- Automation respects activity pauses and protected reserves; irreversible actions remain manual. Manual spending is distinct from automatic spending.
+- Stop or report when the objective completes or is blocked. Do not silently select the next strategic goal. Manual override must be honored.
+- Show progress, completion, blocked dependencies and meaningful decisions on return; avoid forced daily check-ins, artificial waiting or punitive offline outcomes.
+- Test target completion, pause, reserves, manual override, migration, offline parity and conflicts among automation systems; measure meaningful decisions, not only unlock speed. Human engagement requires playtesting, not just simulations.
+
+### Implementation order
+1. Explicit research objective and bounded facility upgrades (migrate existing broad permissions conservatively; never discard progress).
+2. Research investment stopping rank and resource conflict handling.
+3. Return-session summary and visible automation blockers.
+4. Review planetary routes and autonomy budgets. Keep existing strategic actions manual.

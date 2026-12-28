@@ -47,22 +47,22 @@ jobs:
   balance-experiments:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        variant: [baseline, power, construction, combined]
+        variant: [baseline, skill3, commissionFocus, both]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Compare six-hour economy
+      - name: Compare automation commissioning over 24 hours
         shell: bash
         run: |
           set -o pipefail
-          node tests/gameplay.cjs --hours=6 --variant=${{ matrix.variant }} | tee balance-${{ matrix.variant }}.log
+          node tests/gameplay.cjs --hours=24 --variant=${{ matrix.variant }} | tee balance-${{ matrix.variant }}.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
