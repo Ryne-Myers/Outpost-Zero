@@ -155,6 +155,32 @@ test('migration preserves earned capabilities but disables unbounded orders',()=
   assert.deepEqual(restored.r,old.r);assert.deepEqual(restored.unlocked,old.unlocked);
 });
 
+test('commissioning checklist matches actual eligibility and protected reserves',()=>{
+  const e=engine();assert.equal(e.run('tiers94[0].level'),3);
+  assert.equal(e.run('commission94Requirements().every(x=>x.ok)'),false);
+  e.run("s.unlocked.automation=true;s.l[6]=1;s.xp[3]=1e6;s.r.fill(storage());s.reserves[2]=s.r[2]");
+  assert.equal(e.run("commission94Requirements().find(x=>x.material===2).ok"),false);
+  assert.equal(e.run('ready94()'),false);
+  e.run('s.reserves[2]=0');assert(e.run('commission94Requirements().every(x=>x.ok)'));assert(e.run('ready94()'));
+});
+test('return briefing reports actual changes and persists until acknowledged',()=>{
+  const e=engine();e.run("const beforeBrief=snapshot94();s.l[0]+=2;s.unlocked.survey=true;s.discoveries.push('Test discovery');report94('Test objective complete');return94(beforeBrief,3600)");
+  const b=e.state().briefing94;
+  assert.equal(b.seconds,3600);assert.equal(b.builds,2);assert.deepEqual(b.tech,['Mineral surveying']);assert.deepEqual(b.discoveries,['Test discovery']);assert.deepEqual(b.events,['Test objective complete']);
+  assert.deepEqual(engine(e.state()).state().briefing94,b);
+  e.run('const nextBrief=snapshot94();return94(nextBrief,120,true)');
+  const next=e.state().briefing94;assert.equal(next.seconds,3720);assert.equal(next.builds,2);assert.equal(next.limited,true);assert.deepEqual(next.events,b.events);
+  const state=e.state();e.run('briefing94Signals()');assert.deepEqual(e.state(),state,'reading signals must not change gameplay');
+  e.run('dismiss94Briefing()');assert.equal(e.state().briefing94,null);assert.equal(engine(e.state()).state().briefing94,null);
+});
+test('return briefing records offline commissioning without taking decisions',()=>{
+  const e=engine();e.run("s.unlocked.automation=true;s.l[6]=1;s.xp[3]=1e6;s.r.fill(storage());commission94();const beforeOffline=snapshot94();elapsedStep(120);return94(beforeOffline,120);s.encounter=0");
+  const state=e.state();assert.equal(state.command94.tier,1);assert(state.briefing94.events.includes('Basic Automation commissioned'));
+  assert(state.briefing94.discoveries.some(x=>x.includes('Basic Automation commissioned')));
+  assert(e.run("briefing94Signals().some(x=>x.page==='explore')"));
+  assert.equal(e.state().encounter,0);assert.equal(e.state().auto,false);
+});
+
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
@@ -167,7 +193,7 @@ const policies={
 function scenario(name,p) {
   const e=engine();
   // Isolate the requirement from the player's ability to notice and pursue it.
-  if(variant==='skill3'||variant==='both')e.run('tiers94[0].level=3');
+  if(variant==='baseline'||variant==='commissionFocus')e.run('tiers94[0].level=5');
   const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};let firstTierBlockers={};
   e.run('s.auto=false;');
   const act=`(function(){
