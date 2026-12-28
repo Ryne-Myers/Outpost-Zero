@@ -210,7 +210,7 @@ test('automatic trade respects fuel authorization, destination demand, incoming 
   e.run("s.r[2]=storage()*.75-300;s.worlds.eden={cargo:{out:2,qty:250}}");
   assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
   e.run("delete s.worlds.eden");
-  assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"));assert.equal(e.state().worlds.vulcan.cargo.qty,300);
+  assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"));assert(Math.abs(e.state().worlds.vulcan.cargo.qty-300)<1e-7,'Cargo quantity within floating-point tolerance');
   assert.equal(e.state().r[10],950);assert.equal(e.state().worldOrders94.vulcan.fuelSpent,50);
   const saved=e.state();assert.deepEqual(engine(saved).state().worldOrders94,saved.worldOrders94);
   e.run("s.worlds.vulcan.cargo=null;s.r[2]=0");
