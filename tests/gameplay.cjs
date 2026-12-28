@@ -12,6 +12,7 @@ const hoursArg = process.argv.find(x => x.startsWith('--hours='));
 const hours = hoursArg ? Number(hoursArg.split('=')[1]) : 1;
 assert(Number.isFinite(hours) && hours > 0 && hours <= 720);
 const seconds = Math.floor(hours * 3600);
+const policyArg=process.argv.find(x=>x.startsWith('--policy='))?.split('=')[1];
 function engine(saved) {
   const store = new Map(saved ? [['outpost-zero-v4', JSON.stringify(saved)]] : []);
   const ctx = vm.createContext({console,localStorage:{
@@ -99,7 +100,7 @@ const policies={
   inexperienced:{interval:300,weights:[8,1,1,1,1],order:[0,0,4,2,5,1,6,3]}
 };
 function scenario(name,p) {
-  const e=engine(); const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;
+  const e=engine(); const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};
   e.run('s.auto=false;');
   const act=`(function(){
     const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)};
@@ -133,16 +134,18 @@ function scenario(name,p) {
     const chunk=Math.min(n,300);
     for(let passed=0;passed<n;){
       const dt=Math.min(chunk,n-passed);
-      energyEmptySeconds+=e.run(`(()=>{let z=0;for(let i=0;i<${dt};i++){step(1);if(s.r[3]<1e-7)z++}return z})()`);
+      const metrics=JSON.parse(e.run(`(()=>{let z=0,full=Array(labels.length).fill(0);for(let i=0;i<${dt};i++){step(1);if(s.r[3]<1e-7)z++;let max=storage();s.r.forEach((v,j)=>{if(v>=max-1e-7)full[j]++})}return JSON.stringify({z,full})})()`));energyEmptySeconds+=metrics.z;metrics.full.forEach((v,i)=>fullSeconds[i]+=v);
       passed+=dt; t+=dt;
       const st=e.state(),count=st.l.reduce((a,b)=>a+b,0);
       if(count>previous){builds+=count-previous;previous=count;if(!milestones.firstUpgrade)milestones.firstUpgrade=t}
       for(const id of ['automation','frontier','launch','colonyship','network'])if(st.unlocked[id]&&!milestones[id])milestones[id]=t;
       invariants(e);
+      for(const h of [1,6,24,168,720])if(t>=h*3600&&!checkpoints[h])checkpoints[h]={observedSeconds:t,unlocks:Object.keys(st.unlocked).length,builds,energyEmptySeconds,inventory:st.r.map(n=>Math.round(n*100)/100),fullSeconds:fullSeconds.slice(),storage:e.run('storage()')};
     }
   }
   const st=e.state();
   return {policy:name,hours,unlocks:Object.keys(st.unlocked).length,builds,milestonesObservedSeconds:milestones,
-    energyEmptySeconds,inventory:st.r.map(n=>Math.round(n*100)/100),levels:st.l,capacity:e.run('cap()'),storage:e.run('storage()')};
+    energyEmptySeconds,fullSeconds,checkpoints,inventory:st.r.map(n=>Math.round(n*100)/100),levels:st.l,capacity:e.run('cap()'),storage:e.run('storage()')};
 }
-for(const [name,p] of Object.entries(policies))test('scenario '+name,()=>console.log(JSON.stringify(scenario(name,p))));
+if(policyArg)assert(Object.hasOwn(policies,policyArg),'Unknown policy');
+for(const [name,p] of Object.entries(policies))if(!policyArg||policyArg===name)test('scenario '+name,()=>console.log(JSON.stringify(scenario(name,p))));
