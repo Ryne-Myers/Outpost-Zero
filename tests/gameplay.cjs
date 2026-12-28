@@ -14,7 +14,7 @@ assert(Number.isFinite(hours) && hours > 0 && hours <= 720);
 const seconds = Math.floor(hours * 3600);
 const policyArg=process.argv.find(x=>x.startsWith('--policy='))?.split('=')[1];
 const variant=process.argv.find(x=>x.startsWith('--variant='))?.split('=')[1]||'baseline';
-assert(['baseline','power','construction','combined'].includes(variant));
+assert(['baseline','skill3','commissionFocus','both'].includes(variant));
 function engine(saved) {
   const store = new Map(saved ? [['outpost-zero-v4', JSON.stringify(saved)]] : []);
   const ctx = vm.createContext({console,localStorage:{
@@ -166,13 +166,12 @@ const policies={
 };
 function scenario(name,p) {
   const e=engine();
-  // Experimental overrides only in the headless scenario, not the shipped game.
-  if(variant==='power'||variant==='combined')e.run('const originalDemand93=facilityPowerDemand;facilityPowerDemand=function(u){return originalDemand93(u)*.75}');
-  if(variant==='construction'||variant==='combined')e.run('const originalStart93=start;start=function(i){if(!originalStart93(i))return false;s.queue.left*=1+.045*Math.max(0,s.l[i]-4);return true}');
-  const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};
+  // Isolate the requirement from the player's ability to notice and pursue it.
+  if(variant==='skill3'||variant==='both')e.run('tiers94[0].level=3');
+  const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};let firstTierBlockers={};
   e.run('s.auto=false;');
   const act=`(function(){
-    const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)};
+    const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)},focus=${JSON.stringify(['commissionFocus','both'].includes(variant))};
     const w=names.map((_,i)=>skillOpen(i)?(weights[i]||1):0),sum=w.reduce((a,b)=>a+b,0);
     s.a=w.map(v=>Math.floor(cap()*v/sum));s.a[0]+=cap()-s.a.reduce((a,b)=>a+b,0);
     // Keep policy behavior explicit: target reachable research, recursively
@@ -190,6 +189,8 @@ function scenario(name,p) {
       for(const [k,v] of Object.entries(industrialRecipe(id).input))demand(Number(k),missing*v*industrialEfficiency(id),depth+1);
     }
     if(target)for(const [j,v] of Object.entries(techCosts(target)))demand(Number(j),v);
+    const nextTier=tiers94[command94().tier];
+    if(focus&&mode!=='inexperienced'&&nextTier&&has(nextTier.tech)&&!command94().project)for(const [j,v] of Object.entries(nextTier.cost))demand(Number(j),v);
     if(has('frontier')&&mode!=='inexperienced'){const candidate=order.find(i=>!s.queue&&s.l[i]>=20&&s.l[i]<100);if(candidate!==undefined){const prices=cost(candidate);for(const j of [6,7])if(prices[j])demand(j,prices[j]);}}
     if(has('frontier')&&mode==='scientific'){command94().investment=10;economy93().enabled=true;}
     // Explicit player check-in commissions only the next earned capability.
@@ -213,6 +214,7 @@ function scenario(name,p) {
       if(target&&Object.entries(techCosts(target)).some(([j,v])=>Number(j)!==11&&v>storage()))choices=[5,...choices.filter(i=>i!==5)];
       if(s.r[3]<Math.max(100,storage()*.03))choices=[1,...choices.filter(i=>i!==1)];
     }
+    if(focus&&mode!=='inexperienced'&&nextTier&&has(nextTier.tech)&&!command94().project&&s.l[nextTier.facility]<nextTier.fl)choices=[nextTier.facility,...choices.filter(i=>i!==nextTier.facility)];
     const next=choices.find(i=>affordable(i));if(next!==undefined)start(next);
   })()`;
   // Tick via the exact engine's one-second path; decisions happen only at policy check-ins.
@@ -225,6 +227,7 @@ function scenario(name,p) {
       const metrics=JSON.parse(e.run(`(()=>{let z=0,full=Array(labels.length).fill(0);for(let i=0;i<${dt};i++){step(1);if(s.r[3]<1e-7)z++;let max=storage();s.r.forEach((v,j)=>{if(v>=max-1e-7)full[j]++})}return JSON.stringify({z,full})})()`));energyEmptySeconds+=metrics.z;metrics.full.forEach((v,i)=>fullSeconds[i]+=v);
       passed+=dt; t+=dt;
       const st=e.state(),count=st.l.reduce((a,b)=>a+b,0);
+      if(st.unlocked.automation&&st.command94.tier===0&&!st.command94.project){const blockers=JSON.parse(e.run(`JSON.stringify([...(level(3)<tiers94[0].level?['skill']:[]),...(s.l[6]<tiers94[0].fl?['computingCenter']:[]),...Object.entries(tiers94[0].cost).filter(([j,v])=>available(j)<v).map(([j])=>labels[j])])`));for(const k of blockers)firstTierBlockers[k]=(firstTierBlockers[k]||0)+dt;}
       if(count>previous){builds+=count-previous;previous=count;if(!milestones.firstUpgrade)milestones.firstUpgrade=t}
       for(const id of ['automation','frontier','launch','colonyship','network'])if(st.unlocked[id]&&!milestones[id])milestones[id]=t;
       for(let tier=1;tier<=st.command94.tier;tier++)if(!milestones['commandTier'+tier])milestones['commandTier'+tier]=t;
@@ -234,7 +237,7 @@ function scenario(name,p) {
   }
   const st=e.state();
   return {policy:name,variant,hours,unlocks:Object.keys(st.unlocked).length,builds,milestonesObservedSeconds:milestones,
-    commandTier:st.command94.tier,energyEmptySeconds,fullSeconds,checkpoints,inventory:st.r.map(n=>Math.round(n*100)/100),levels:st.l,capacity:e.run('cap()'),storage:e.run('storage()')};
+    commandTier:st.command94.tier,firstTierBlockers,energyEmptySeconds,fullSeconds,checkpoints,inventory:st.r.map(n=>Math.round(n*100)/100),levels:st.l,capacity:e.run('cap()'),storage:e.run('storage()')};
 }
 if(policyArg)assert(Object.hasOwn(policies,policyArg),'Unknown policy');
 for(const [name,p] of Object.entries(policies))if(!policyArg||policyArg===name)test('scenario '+name,()=>console.log(JSON.stringify(scenario(name,p))));
