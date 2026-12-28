@@ -53,6 +53,42 @@ test('save round trip retains inventory, experience and controls',()=>{
   const before=e.state(),after=engine(before).state();
   for(const k of ['r','xp','l','paused','reserves','unlocked','master'])assert.deepEqual(after[k],before[k],k);
 });
+// v0.9.2 logistics regressions. Use synthetic states, never personal saves.
+test('surplus conversion respects unlocks, reserves, pause and kit cap',()=>{
+  const e=engine();
+  e.run("s.logistics92.enabled=true;s.r.fill(storage());surplus92Step(120)");
+  assert.equal(e.state().logistics92.kits,0,'locked conversion');
+  e.run("s.unlocked.frontier=true;s.unlocked.logistics=true;s.reserves[0]=s.r[0];surplus92Step(120)");
+  assert.equal(e.state().logistics92.kits,0,'protected iron');
+  e.run("s.reserves[0]=0;s.l[5]=5;s.r.fill(storage());s.paused[7]=true;surplus92Step(120)");
+  assert.equal(e.state().logistics92.kits,0,'paused logistics');
+  e.run("s.paused[7]=false;");const before=e.state();
+  e.run('surplus92Step(120)');const after=e.state();
+  assert.equal(after.logistics92.kits,1);
+  for(const [i,amount] of [[0,300],[1,200],[2,80],[3,250]])assert(Math.abs(before.r[i]-after.r[i]-amount)<1e-7);
+  e.run("s.logistics92.kits=20;s.r.fill(storage());");const capped=e.state();
+  e.run('surplus92Step(120)');assert.deepEqual(e.state().r,capped.r);
+  invariants(e);
+});
+test('eligible construction uses one kit and applies advertised discount',()=>{
+  const e=engine();
+  e.run("s.unlocked.frontier=true;s.l[0]=8;s.l[5]=10;s.r.fill(storage());");
+  const normal=e.run('JSON.stringify(cost(0))');e.run('s.logistics92.kits=2');
+  const discounted=JSON.parse(e.run('JSON.stringify(cost(0))'));
+  assert(discounted.every((v,i)=>v<=JSON.parse(normal)[i]&&v>=Math.floor(JSON.parse(normal)[i]*.85)-1));
+  const before=e.state();assert(e.run('start(0)'));const after=e.state();
+  assert.equal(after.logistics92.kits,1);for(let i=0;i<3;i++)assert.equal(before.r[i]-after.r[i],discounted[i]);
+  assert.equal(e.run('start(0)'),false);assert.equal(e.state().logistics92.kits,1);
+});
+test('logistics state survives migration and full inventory lowers idle draw',()=>{
+  const e=engine();e.run("s.unlocked.frontier=true;s.unlocked.logistics=true;s.logistics92={enabled:true,kits:5,progress:.4,made:7};s.r.fill(storage())");
+  const before=e.state(),after=engine(before).state();assert.deepEqual(after.logistics92,before.logistics92);
+  assert.equal(e.run('powerUtilization92(storage(),["steel"]).mine'),.35);
+  e.run('s.r[0]=0;s.r[1]=0;');assert.equal(e.run('powerUtilization92(storage(),["steel"]).mine'),1);
+  const old=JSON.parse(JSON.stringify(before));delete old.logistics92;
+  assert.deepEqual(engine(old).state().logistics92,{enabled:false,kits:0,progress:0,made:0});
+});
+
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
