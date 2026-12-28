@@ -1,6 +1,6 @@
 # Outpost Zero development roadmap
 
-Baseline: main branch, HTML title v0.9.1 — Economic Rebalance, blob d10efc87ea57c4f78a543d77452cb583fe98bb8d. A separately discussed v0.9.2 build has not been reconciled with this repository. Do not overwrite main or claim that v0.9.2 is deployed.
+Baseline: main branch, HTML title v0.9.1 — Economic Rebalance, blob d10efc87ea57c4f78a543d77452cb583fe98bb8d. The recovered v0.9.2 Resource Logistics HTML is now committed on develop (161f584db6d58984ab5d5e0710a3311cb21f28eb). Main remains v0.9.1; do not claim v0.9.2 is deployed until reviewed and released.
 
 ## Workflow
 - main: stable release; develop: integration; feature/*: individual changes.
@@ -21,7 +21,7 @@ Risks to investigate:
 - Mobile layout, touch behavior, actual deployment and long-running performance require browser/device tests.
 
 ## Priorities
-1. Reconcile the v0.9.2 build with GitHub; inventory differences before merging.
+1. Reconciled v0.9.2 on develop: surplus conversion into infrastructure kits, eligible construction discounts, and reduced idle equipment power draw. Verify regression results and review before merging.
 2. Establish repeatable engine tests and measure baseline progression across active, casual, industrial, science, exploration, optimizer and inexperienced policies. Report unlocks, construction, inventories, shortages and deadlocks; retain representative old saves without committing personal player data.
 3. Tune economy against agreed goals: meaningful early upgrades; shifting bottlenecks; no single universally best build; viable recovery from bad decisions. Do not arbitrarily inflate costs.
 4. Improve resource inspector, logistics, and operational controls using playtest feedback.
