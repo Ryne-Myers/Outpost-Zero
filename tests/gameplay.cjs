@@ -1,0 +1,112 @@
+// Run with Node 20+: node tests/gameplay.cjs [--hours=1|6|24|168|720]
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+assert.equal(scripts.length, 1, 'Expected one inline engine; update loader if refactored');
+const source = scripts[0][1];
+const hoursArg = process.argv.find(x => x.startsWith('--hours='));
+const hours = hoursArg ? Number(hoursArg.split('=')[1]) : 1;
+assert(Number.isFinite(hours) && hours > 0 && hours <= 720);
+const seconds = Math.floor(hours * 3600);
+function engine(saved) {
+  const store = new Map(saved ? [['outpost-zero-v4', JSON.stringify(saved)]] : []);
+  const ctx = vm.createContext({console,localStorage:{
+    getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)
+  },confirm:()=>true});
+  new vm.Script(source,{filename:'index.html:inline'}).runInContext(ctx);
+  const run = code=>vm.runInContext(code,ctx);
+  run('render=function(){}; notice=function(){};');
+  return {run, state:()=>JSON.parse(run('JSON.stringify(s)'))};
+}
+function invariants(e) {
+  const st=e.state();
+  assert(st.r.every(n=>Number.isFinite(n)&&n>=-1e-7),'Invalid material inventory');
+  assert(st.xp.every(n=>Number.isFinite(n)&&n>=0),'Invalid experience');
+  assert(st.l.every(n=>Number.isInteger(n)&&n>=0),'Invalid facility level');
+  assert(st.a.every(n=>Number.isFinite(n)&&n>=0),'Invalid CU allocation');
+  assert(st.a.reduce((a,b)=>a+b,0)<=e.run('cap()')+1e-7,'CU exceeds capacity');
+}
+function test(name,fn){try{fn();console.log('PASS '+name)}catch(err){console.error('FAIL '+name,err);process.exitCode=1}}
+test('fresh state, technology graph and recipes',()=>{
+  const e=engine();invariants(e);
+  assert.equal(e.run('names.length'),18);
+  assert.equal(e.run('labels.length'),16);
+  assert.equal(e.run('new Set(technologies.map(t=>t[0])).size'),e.run('technologies.length'));
+  assert(e.run('technologies.every(t=>t[2].every(k=>technologies.some(x=>x[0]===k)))'));
+  assert(e.run('Object.values(recipes).every(r=>r.rate>0 && r.out>=0 && r.out<labels.length && Object.entries(r.input).every(([i,v])=>Number(i)>=0 && Number(i)<labels.length && v>0))'));
+});
+test('pause, reserve and allocation',()=>{
+  const e=engine();
+  e.run('s.paused[0]=true;s.paused[2]=true;');const a=e.state();
+  e.run('elapsedStep(60)');const b=e.state();
+  assert.equal(b.r[0],a.r[0]);assert.equal(b.r[1],a.r[1]);assert.equal(b.r[2],a.r[2]);
+  assert.equal(b.xp[0],a.xp[0]);assert.equal(b.xp[2],a.xp[2]);
+  e.run('s.paused[2]=false;s.reserves[0]=s.r[0];elapsedStep(60)');
+  assert.equal(e.state().r[0],a.r[0]);assert.equal(e.state().r[2],a.r[2]);invariants(e);
+});
+test('save round trip retains inventory, experience and controls',()=>{
+  const e=engine();e.run('elapsedStep(120);s.paused[2]=true;s.reserves[2]=12;s.unlocked.survey=true;');
+  const before=e.state(),after=engine(before).state();
+  for(const k of ['r','xp','l','paused','reserves','unlocked','master'])assert.deepEqual(after[k],before[k],k);
+});
+const policies={
+  casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
+  active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
+  industrial:{interval:60,weights:[4,3,5,3,1],order:[2,0,1,5,6,3,4]},
+  scientific:{interval:60,weights:[1,3,3,1,7],order:[4,6,1,2,5,0,3]},
+  explorer:{interval:60,weights:[2,3,5,1,3],order:[2,6,1,5,4,0,3]},
+  optimizer:{interval:15,weights:[2,3,5,1,4],order:[2,1,6,5,4,0,3]},
+  inexperienced:{interval:300,weights:[8,1,1,1,1],order:[0,0,4,2,5,1,6,3]}
+};
+function scenario(name,p) {
+  const e=engine(); const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;
+  e.run('s.auto=false;');
+  const act=`(function(){
+    const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)};
+    const w=names.map((_,i)=>skillOpen(i)?(weights[i]||1):0),sum=w.reduce((a,b)=>a+b,0);
+    s.a=w.map(v=>Math.floor(cap()*v/sum));s.a[0]+=cap()-s.a.reduce((a,b)=>a+b,0);
+    // Buy research through the real engine; focus the first eligible missing material.
+    const pending=technologies.filter(t=>!has(t[0])&&t[2].every(has));
+    for(const t of pending){if(canTech(t))unlock(technologies.indexOf(t))}
+    const target=technologies.find(t=>!has(t[0])&&t[2].every(has));
+    const open=Object.keys(recipes).filter(recipeOpen);
+    let desired='steel';
+    if(mode!=='inexperienced'&&target){
+      const needed=Object.entries(techCosts(target)).filter(([j,v])=>s.r[j]<v);
+      const missing=needed.map(([j])=>open.find(id=>recipes[id].out===Number(j))).filter(Boolean);
+      desired=missing[0]||'steel';
+      if(recipes[desired])for(const [j,v] of Object.entries(recipes[desired].input)){
+        if(s.r[j]<v*10){const dependency=open.find(id=>recipes[id].out===Number(j));if(dependency)desired=dependency;}
+      }
+    }
+    if(mode==='explorer'&&has('launch')&&s.r[10]<60&&open.includes('fuel'))desired='fuel';
+    setRecipes([desired,'steel',...open.filter(id=>id!==desired)]);
+    if(s.r[3]<50&&has('grid'))s.active[1]='efficient';
+    if(s.encounter!==null)resolveEncounter(true);
+    if(mode==='explorer'&&has('launch')&&!s.expedition&&s.encounter===null)launch(0);
+    const next=order.find(i=>affordable(i));if(next!==undefined)start(next);
+  })()`;
+  // Tick via the exact engine's one-second path; decisions happen only at policy check-ins.
+  for(let t=0;t<seconds;){
+    e.run(act);
+    const n=Math.min(p.interval,seconds-t);
+    const chunk=Math.min(n,300);
+    for(let passed=0;passed<n;){
+      const dt=Math.min(chunk,n-passed);
+      energyEmptySeconds+=e.run(`(()=>{let z=0;for(let i=0;i<${dt};i++){step(1);if(s.r[3]<1e-7)z++}return z})()`);
+      passed+=dt; t+=dt;
+      const st=e.state(),count=st.l.reduce((a,b)=>a+b,0);
+      if(count>previous){builds+=count-previous;previous=count;if(!milestones.firstUpgrade)milestones.firstUpgrade=t}
+      for(const id of ['automation','frontier','launch','colonyship','network'])if(st.unlocked[id]&&!milestones[id])milestones[id]=t;
+      invariants(e);
+    }
+  }
+  const st=e.state();
+  return {policy:name,hours,unlocks:Object.keys(st.unlocked).length,builds,milestonesObservedSeconds:milestones,
+    energyEmptySeconds,inventory:st.r.map(n=>Math.round(n*100)/100),levels:st.l,capacity:e.run('cap()'),storage:e.run('storage()')};
+}
+for(const [name,p] of Object.entries(policies))test('scenario '+name,()=>console.log(JSON.stringify(scenario(name,p))));
