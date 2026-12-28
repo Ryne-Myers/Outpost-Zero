@@ -13,6 +13,8 @@ const hours = hoursArg ? Number(hoursArg.split('=')[1]) : 1;
 assert(Number.isFinite(hours) && hours > 0 && hours <= 720);
 const seconds = Math.floor(hours * 3600);
 const policyArg=process.argv.find(x=>x.startsWith('--policy='))?.split('=')[1];
+const variant=process.argv.find(x=>x.startsWith('--variant='))?.split('=')[1]||'baseline';
+assert(['baseline','power','construction','combined'].includes(variant));
 function engine(saved) {
   const store = new Map(saved ? [['outpost-zero-v4', JSON.stringify(saved)]] : []);
   const ctx = vm.createContext({console,localStorage:{
@@ -100,7 +102,11 @@ const policies={
   inexperienced:{interval:300,weights:[8,1,1,1,1],order:[0,0,4,2,5,1,6,3]}
 };
 function scenario(name,p) {
-  const e=engine(); const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};
+  const e=engine();
+  // Experimental overrides only in the headless scenario, not the shipped game.
+  if(variant==='power'||variant==='combined')e.run('const originalDemand93=facilityPowerDemand;facilityPowerDemand=function(u){return originalDemand93(u)*.75}');
+  if(variant==='construction'||variant==='combined')e.run('const originalStart93=start;start=function(i){if(!originalStart93(i))return false;s.queue.left*=1+.045*Math.max(0,s.l[i]-4);return true}');
+  const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};
   e.run('s.auto=false;');
   const act=`(function(){
     const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)};
@@ -159,7 +165,7 @@ function scenario(name,p) {
     }
   }
   const st=e.state();
-  return {policy:name,hours,unlocks:Object.keys(st.unlocked).length,builds,milestonesObservedSeconds:milestones,
+  return {policy:name,variant,hours,unlocks:Object.keys(st.unlocked).length,builds,milestonesObservedSeconds:milestones,
     energyEmptySeconds,fullSeconds,checkpoints,inventory:st.r.map(n=>Math.round(n*100)/100),levels:st.l,capacity:e.run('cap()'),storage:e.run('storage()')};
 }
 if(policyArg)assert(Object.hasOwn(policies,policyArg),'Unknown policy');
