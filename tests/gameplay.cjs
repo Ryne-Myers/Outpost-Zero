@@ -181,6 +181,54 @@ test('return briefing records offline commissioning without taking decisions',()
   assert.equal(e.state().encounter,0);assert.equal(e.state().auto,false);
 });
 
+// Synthetic mature worlds exercise mechanics not reached by early-game policies.
+function matureWorld(e){e.run("s.unlocked.network=true;s.unlocked.legacy=true;s.l[5]=30;s.r.fill(storage());s.worlds.vulcan={travel:0,level:3,stock:6000,power:2,lab:2,cu:0,research:300,auto:false,route:false,cargo:null,ascended:0,build:0,mode:'specialty'}");}
+test('planetary autonomy is earned once; pausing retains achievement and ascension eligibility',()=>{
+  const e=engine();matureWorld(e);e.run("worldAction('vulcan','auto')");assert(e.state().worldOrders94.vulcan.earned);
+  assert.equal(e.state().discoveries.filter(x=>x.includes('Vulcan planetary autonomy achieved')).length,1);
+  e.run("worldAction('vulcan','auto');s.worlds.vulcan.level=10;s.worlds.vulcan.research=1500");
+  assert.equal(e.state().worlds.vulcan.auto,false);assert(e.run("canAscend('vulcan',s.worlds.vulcan)"));
+  e.run("worldAction('vulcan','auto')");assert.equal(e.state().discoveries.filter(x=>x.includes('Vulcan planetary autonomy achieved')).length,1);
+  assert(e.state().worlds.vulcan.auto);
+});
+test('planetary development target applies to Origin-funded and local settlement expansion',()=>{
+  const e=engine();matureWorld(e);e.run("worldAction('vulcan','auto');setWorld94('vulcan','target',4);s.worlds.vulcan.stock=localCap(s.worlds.vulcan);s.reserves[2]=s.r[2];networkStep(1,1,Array(18).fill(0))");
+  assert.equal(e.state().worlds.vulcan.build,0);
+  e.run("s.worlds.vulcan.civ84={pop:20,food:200,materials:2000,housing:1,environment:0,policy:'balanced',localBuild:true};networkStep(1,1,Array(18).fill(0))");
+  assert.equal(e.state().worlds.vulcan.build,120);
+  e.run("networkStep(120,1,Array(18).fill(0));s.worlds.vulcan.civ84.materials=2000;s.reserves[2]=0;s.worlds.vulcan.stock=localCap(s.worlds.vulcan);networkStep(1,1,Array(18).fill(0))");
+  assert.equal(e.state().worlds.vulcan.level,4);assert.equal(e.state().worlds.vulcan.build,0);
+  assert(e.state().command94.log.some(x=>x.msg.includes('Vulcan reached development level 4')));
+});
+test('automatic trade respects fuel authorization, destination demand, incoming cargo and reserves',()=>{
+  const e=engine();matureWorld(e);e.run("s.r[2]=0;s.r[10]=1000;worldAction('vulcan','route')");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  e.run("setWorld94('vulcan','fuelBudget',50);s.reserves[10]=1000");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  e.run("s.reserves[10]=0;s.r[2]=storage()*.75");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  e.run("s.r[2]=storage()*.75-300;s.worlds.eden={cargo:{out:2,qty:250}}");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  e.run("delete s.worlds.eden");
+  assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"));assert.equal(e.state().worlds.vulcan.cargo.qty,300);
+  assert.equal(e.state().r[10],950);assert.equal(e.state().worldOrders94.vulcan.fuelSpent,50);
+  const saved=e.state();assert.deepEqual(engine(saved).state().worldOrders94,saved.worldOrders94);
+  e.run("s.worlds.vulcan.cargo=null;s.r[2]=0");
+  assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
+  assert(e.run("briefing94Signals().some(x=>x.page==='planets')"));
+  assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,false)"));assert.equal(e.state().worldOrders94.vulcan.fuelSpent,50);
+});
+test('older planetary saves retain assets but require new shipping authorization',()=>{
+  const e=engine();matureWorld(e);e.run("s.worlds.vulcan.auto=true;s.worlds.vulcan.route=true;s.worlds.vulcan.cargo={out:2,qty:200,left:120}");
+  const old=e.state();delete old.worldOrders94;const restored=engine(old).state();
+  assert(restored.worldOrders94.vulcan.earned);assert.equal(restored.worldOrders94.vulcan.fuelBudget,0);assert.deepEqual(restored.worlds.vulcan.cargo,old.worlds.vulcan.cargo);
+});
+test('manual route stop survives conditional rules and explicit reauthorization',()=>{
+  const e=engine();matureWorld(e);e.run("setWorld94('vulcan','fuelBudget',100);worldAction('vulcan','route');worldAction('vulcan','route')");
+  assert.equal(e.run("ai86Action({kind:'route',target:'vulcan'})"),false);
+  e.run("worldAction('vulcan','route')");assert(e.state().worlds.vulcan.route);assert.equal(e.state().command94.routeStopped.vulcan,false);
+});
+
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
