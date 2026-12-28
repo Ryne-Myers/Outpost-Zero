@@ -1,0 +1,70 @@
+// Real-browser smoke checks for the v0.9.5 interface. Synthetic saves only.
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium,webkit}=require('playwright');
+const http=require('node:http');
+const fs=require('node:fs');
+const html=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'));
+const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(html)});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const url='http://127.0.0.1:'+server.address().port;
+ const types=process.argv.includes('--webkit')?[webkit]:[chromium];
+ for(const type of types){
+  const browser=await type.launch({headless:true});
+  try{
+   for(const viewport of [{width:390,height:844},{width:1280,height:800}]){
+    const context=await browser.newContext({viewport,hasTouch:viewport.width<500,deviceScaleFactor:1});
+    const page=await context.newPage(),errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('dialog',d=>d.accept());
+    await page.goto(url);
+    await page.locator('#next95 h3').waitFor({timeout:10000});
+    assert.match(await page.locator('#next95 h3').innerText(),/Mineral surveying/i);
+    assert.equal(await page.locator('nav button').count(),5);
+    // Follow a real objective, then a material dependency back into production.
+    await page.locator('#next95 button').last().click();
+    await page.locator('#research').waitFor({state:'visible'});
+    assert(await page.locator('#tech95-survey').isVisible());
+    await page.locator('#tech95-survey button.materialLink').first().click();
+    await page.locator('#material95 h3').waitFor();
+    await page.locator('#material95 button').filter({hasText:'Open production source'}).click();
+    await page.locator('#skillDetailPage').waitFor({state:'visible'});
+    // Reach every screen through the actual navigation with show-all enabled.
+    await page.evaluate(()=>{if(!showAdvanced95)toggleAdvanced95()});
+    const pages=await page.evaluate(()=>Object.entries(navigation).flatMap(([g,items])=>items.map(([id])=>({g,id}))));
+    for(const {g,id} of pages){
+     await page.locator('#nav-'+g).click();
+     await page.locator('#subNav button[onclick="tab(\''+id+'\')"]').click();
+     assert(await page.locator('#'+id).isVisible(),id+' is not visible');
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),id+' horizontal overflow');
+    }
+    // Exercise actual gameplay actions with a synthetic developed colony.
+    await page.evaluate(()=>{for(const t of technologies)s.unlocked[t[0]]=true;s.l[5]=30;s.r.fill(storage());s.command94.tier=3;render(false);tab('industry')});
+    assert(await page.locator('#recipe95-steel').isVisible());
+    await page.locator('#recipe95-steel button').filter({hasText:'Pause activity'}).click();
+    assert(await page.evaluate(()=>s.pausedActivities.steel));
+    await page.locator('#recipe95-steel button').filter({hasText:'Resume activity'}).click();
+    assert(!(await page.evaluate(()=>s.pausedActivities.steel)));
+    await page.evaluate(()=>tab('automation'));
+    await page.locator('#build94facility').selectOption('5');
+    await page.locator('#build94level').fill('35');
+    await page.locator('#command94 button').filter({hasText:'Set target'}).click();
+    assert.equal(await page.evaluate(()=>s.command94.build),5);
+    assert.equal(await page.evaluate(()=>s.command94.level),35);
+    await page.evaluate(()=>tab('settings'));
+    await page.getByRole('button',{name:'Export save',exact:true}).click();
+    const exported=JSON.parse(await page.locator('#saveText').inputValue());
+    assert.equal(exported.command94.level,35);
+    // Verify preference and game save across reload.
+    await page.reload();
+    await page.locator('#next95').waitFor();
+    assert.equal(await page.evaluate(()=>showAdvanced95),true);
+    assert.equal(await page.evaluate(()=>s.command94.level),35);
+    assert.deepEqual(errors,[],type.name()+' '+viewport.width+' browser errors');
+    await context.close();
+    console.log('PASS '+type.name()+' '+viewport.width+'px navigation, resource links, production, automation and reload');
+   }
+  }finally{await browser.close()}
+ }
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());

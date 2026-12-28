@@ -229,6 +229,47 @@ test('manual route stop survives conditional rules and explicit reauthorization'
   e.run("worldAction('vulcan','route')");assert(e.state().worlds.vulcan.route);assert.equal(e.state().command94.routeStopped.vulcan,false);
 });
 
+
+ // v0.9.5 presentation model regressions, independent of browser layout.
+ test('guided chapters and navigation cover real technologies and pages',()=>{
+ const e=engine();
+ assert.equal(e.run('chapters95().length'),8);
+ assert.equal(e.run('progression95().next.id'),'tech-survey');
+ assert(e.run('new Set(progression95().goals.map(g=>g.id)).size===progression95().goals.length'));
+ assert(e.run('progression95().goals.every(g=>Object.values(navigation).flat().some(p=>p[0]===g.page))'));
+ assert(e.run('progression95().goals.every(g=>!g.tech||technologies.some(t=>t[0]===g.tech))'));
+ assert.equal(e.run('Object.keys(navigation).length'),5);
+ assert(e.run('Object.keys(navigation).every(g=>visiblePages95(g).length>0)'));
+ e.run('s.unlocked.survey=true;');assert.equal(e.run('progression95().next.id'),'tech-grid');
+ assert(e.run("techPath95('frontier').every(t=>!has(t[0]))"));
+ });
+ test('all material guides resolve with finite stock and manufacturing inputs',()=>{
+ const e=engine();
+ assert(e.run('labels.every((_,i)=>{let x=resource95(i);return x.title&&Number.isFinite(x.stock)&&Number.isFinite(x.free)&&x.inputs.every(y=>y.j>=0&&y.j<labels.length)})'));
+ e.run('s.unlocked.fabrication=true;s.reserves[0]=s.r[0];');
+ assert(e.run("resource95(2).issues.some(x=>x.includes(labels[0]))"));
+ assert.equal(e.run('resource95(7).req'),'electronics');
+ });
+ test('research and manufacturing readiness match existing engine controls',()=>{
+ const e=engine();
+ assert(e.run('research95().items.every(x=>(x.status==="ready")===canTech(x.t))'));
+ assert.equal(e.run('manufacturing95().active.length'),1);
+ e.run('s.unlocked.fabrication=true;');assert(e.run("manufacturing95().available.some(x=>x.id==='parts')"));
+ e.run('s.r[0]=0;s.reserves[0]=0;');assert(e.run("manufacturing95().active[0].status.includes('Missing')"));
+ assert(e.run('facilities95().every(x=>x.ready===affordable(x.i))'));
+ });
+ test('presentation models do not change existing gameplay progress',()=>{
+ const e=engine();
+ const before=e.state();
+ e.run("progression95();research95();manufacturing95();facilities95();orders95();home95State();labels.forEach((_,i)=>resource95(i));['explore','fleets','planets','population','environment','equipment','discoveries','specialization','modules','defense','alien','stellarProjects','legacy','disciplines'].forEach(advanced95);");
+ const after=e.state();for(const k of ['r','xp','l','a','unlocked','active','command94','worldOrders94','fleet','planet'])assert.deepEqual(after[k],before[k],k);
+ });
+ test('advanced visibility preserves access and orders report target completion',()=>{
+ const e=engine();assert(!e.run("visiblePages95('galaxy').some(x=>x[0]==='stellarProjects')"));
+ assert(e.run("visiblePages95('galaxy','stellarProjects').some(x=>x[0]==='stellarProjects')"));
+ e.run('showAdvanced95=true');assert(e.run("visiblePages95('galaxy').length===navigation.galaxy.length"));
+ e.run('s.command94.build=0;s.command94.level=s.l[0];');assert(e.run("orders95().some(x=>x.status==='Completed')"));
+ });
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
