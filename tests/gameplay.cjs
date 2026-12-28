@@ -92,6 +92,35 @@ test('logistics state survives migration and full inventory lowers idle draw',()
   assert.deepEqual(engine(old).state().logistics92,{enabled:false,kits:0,progress:0,made:0});
 });
 
+test('advanced construction uses components and respects automatic reserves',()=>{
+  const e=engine();e.run("s.unlocked.frontier=true;s.unlocked.rules=true;s.l[0]=40;s.l[5]=50;s.r.fill(storage());s.r[6]=0;");
+  assert.equal(e.run('affordable(0)'),false);
+  e.run('s.r[6]=storage();s.r[7]=storage();s.reserves[6]=s.r[6]');
+  assert.equal(e.run("ai86Action({kind:'build',target:'0'})"),false);
+  e.run('s.reserves[6]=0');const before=e.state(),cost=JSON.parse(e.run('JSON.stringify(cost(0))'));
+  assert(cost[6]>0&&cost[7]>0);assert(e.run('start(0)'));const after=e.state();
+  for(const i of [6,7])assert.equal(before.r[i]-after.r[i],cost[i]);
+});
+test('scientific investment respects opt-in, reserves and pause; retains progress',()=>{
+  const e=engine();e.run("s.unlocked.frontier=true;s.l[5]=20;s.r.fill(storage());research93Step(300,1)");
+  assert.equal(e.state().economy93.rank,0);
+  e.run("s.economy93.enabled=true;s.reserves[4]=s.r[4];research93Step(300,1)");
+  assert.equal(e.state().economy93.rank,0);
+  e.run("s.reserves[4]=0;s.paused[4]=true;research93Step(300,1)");
+  assert.equal(e.state().economy93.rank,0);
+  e.run("s.paused[4]=false;research93Step(150,1)");
+  const mid=e.state();assert.equal(mid.economy93.progress,.5);
+  assert.deepEqual(engine(mid).state().economy93,mid.economy93);
+  const before=e.run("extraBoost('research')");e.run('research93Step(150,1)');
+  assert.equal(e.state().economy93.rank,1);assert(Math.abs(e.run("extraBoost('research')")/before-1.02)<1e-8);
+});
+test('recipe guidance remains opt-in and excludes paused recipes',()=>{
+  const e=engine();e.run("s.unlocked.survey=true;s.unlocked.fabrication=true;s.unlocked.rules=true;s.r[4]=500;s.r[2]=50;s.r[5]=0;s.r[6]=0;s.t=15");
+  const before=e.run('JSON.stringify(recipeList())');e.run('guide93Step()');assert.equal(e.run('JSON.stringify(recipeList())'),before);
+  e.run("s.economy93.guide=true;s.pausedActivities.circuits=true;guide93Step()");
+  assert.equal(e.run("recipeList()[0]==='circuits'"),false);
+});
+
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
@@ -127,6 +156,8 @@ function scenario(name,p) {
       for(const [k,v] of Object.entries(industrialRecipe(id).input))demand(Number(k),missing*v*industrialEfficiency(id),depth+1);
     }
     if(target)for(const [j,v] of Object.entries(techCosts(target)))demand(Number(j),v);
+    if(has('frontier')&&mode!=='inexperienced'){const candidate=order.find(i=>!s.queue&&s.l[i]>=20&&s.l[i]<100);if(candidate!==undefined){const prices=cost(candidate);for(const j of [6,7])if(prices[j])demand(j,prices[j]);}}
+    if(has('frontier')&&mode==='scientific'&&typeof economy93==='function')economy93().enabled=true;
     if(has('launch')&&s.r[11]<30)demand(10,mode==='explorer'?120:30);
     const desired=[...needs.keys()].reverse();
     if(mode==='inexperienced')setRecipes(['steel']);
