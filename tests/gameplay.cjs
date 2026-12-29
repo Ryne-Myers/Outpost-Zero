@@ -37,7 +37,7 @@ function test(name,fn){try{fn();console.log('PASS '+name)}catch(err){console.err
 test('fresh state, technology graph and recipes',()=>{
   const e=engine();invariants(e);
   assert.equal(e.run('names.length'),18);
-  assert.equal(e.run('labels.length'),16);
+  assert.equal(e.run('labels.length'),20);
   assert.equal(e.run('new Set(technologies.map(t=>t[0])).size'),e.run('technologies.length'));
   assert(e.run('technologies.every(t=>t[2].every(k=>technologies.some(x=>x[0]===k)))'));
   assert(e.run('Object.values(recipes).every(r=>r.rate>0 && r.out>=0 && r.out<labels.length && Object.entries(r.input).every(([i,v])=>Number(i)>=0 && Number(i)<labels.length && v>0))'));
@@ -304,6 +304,24 @@ test('offline briefing records actual XP and signed inventory deltas',()=>{
  assert(Math.abs(after.briefing94.resources96[0]-(after.r[0]-before.r[0]))<1e-8);
  assert.deepEqual(engine(after).state().briefing94,after.briefing94);
 });
+test('new material slots preserve old inventory indices and migrate old saves',()=>{
+ const e=engine(),old=e.state();old.r=old.r.slice(0,16);const next=engine(old).state();
+ assert.deepEqual(next.r.slice(0,16),old.r);assert.deepEqual(next.r.slice(16),[0,0,0,0]);
+});
+test('advanced materials use normal production and respect protected reserves',()=>{
+ const e=engine();e.run("s.unlocked.mineral98=true;s.unlocked.materials98=true;s.active[0]='silica98';elapsedStep(10)");
+ assert(e.state().r[16]>0);e.run("s.active[0]='crystal98';elapsedStep(10)");assert(e.state().r[17]>0);
+ e.run("s.r.fill(500);s.r[18]=0;s.r[19]=0;setRecipes(['ceramics','composites']);elapsedStep(10)");
+ assert(e.state().r[18]>0);assert(e.state().r[19]>0);
+ e.run("s.r[19]=0;s.reserves[17]=s.r[17];s.paused[0]=true;elapsedStep(10)");assert.equal(e.state().r[19],0);invariants(e);
+});
+test('advanced equipment is optional, bounded and reserve-aware',()=>{
+ const e=engine();e.run("s.unlocked.materials98=true;s.unlocked.mineral98=true;s.l[2]=30;s.r.fill(1000);s.reserves[19]=1000");
+ assert(!e.run("upgradeReady98('precision')"));e.run("s.reserves[19]=0;buyUpgrade98('precision')");
+ assert.equal(e.run("upgradeRank98('precision')"),1);assert.equal(e.state().r[19],950);
+ assert(Math.abs(e.run("industrialOutput('steel')")-1.06)<1e-9);
+ assert.equal(engine(e.state()).run("upgradeRank98('precision')"),1);
+});
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
@@ -317,7 +335,7 @@ function scenario(name,p) {
   const e=engine();
   // Isolate the requirement from the player's ability to notice and pursue it.
   if(variant==='baseline'||variant==='commissionFocus')e.run('tiers94[0].level=5');
-  const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(16).fill(0);const checkpoints={};let firstTierBlockers={};
+  const milestones={};let builds=0, previous=e.state().l.reduce((a,b)=>a+b,0),energyEmptySeconds=0;const fullSeconds=Array(e.run('labels.length')).fill(0);const checkpoints={};let firstTierBlockers={};
   e.run('s.auto=false;');
   const act=`(function(){
     const weights=${JSON.stringify(p.weights)},order=${JSON.stringify(p.order)},mode=${JSON.stringify(name)},focus=${JSON.stringify(['commissionFocus','both'].includes(variant))};
