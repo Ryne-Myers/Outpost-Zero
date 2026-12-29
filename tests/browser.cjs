@@ -22,6 +22,15 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('#next95 h3').waitFor({timeout:10000});
     assert.match(await page.locator('#next95 h3').innerText(),/Mineral surveying/i);
     assert.equal(await page.locator('nav button').count(),5);
+    // Living colony: inspect a real facility, including keyboard activation.
+    assert.equal(await page.locator('#buildings [data-facility97]').count(),6);
+    assert.equal(await page.locator('#buildings [data-facility97="2"]').getAttribute('data-tier97'),'1');
+    await page.locator('#buildings [data-facility97="2"]').focus();
+    await page.keyboard.press('Enter');
+    assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry · Level 1/);
+    await page.locator('#sceneSelection97 button').filter({hasText:'Inspect upgrades'}).click();
+    assert(await page.locator('#facility97-2').isVisible());
+    await page.evaluate(()=>tab('colony'));
     // Follow a real objective, then a material dependency back into production.
     await page.locator('#next95 button').last().click();
     await page.locator('#research').waitFor({state:'visible'});
@@ -69,7 +78,18 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.evaluate(()=>s.pausedActivities.steel));
     await page.locator('#recipe95-steel button').filter({hasText:'Resume activity'}).click();
     assert(!(await page.evaluate(()=>s.pausedActivities.steel)));
-    await page.evaluate(()=>tab('automation'));
+    // Advanced synthetic colony: environmental visuals reflect actual saved state.
+    await page.evaluate(()=>{s.l[2]=30;s.l[6]=0;s.queue={i:6,left:100};s.paused[3]=true;s.planet.habitats=3;s.planet.pop=150;s.planet.biosphere=80;s.planet.atmosphere=90;s.orbital=true;s.stellar.projects.dyson.stage=2;tab('colony')});
+    assert.equal(await page.locator('#buildings [data-facility97="2"]').getAttribute('data-tier97'),'4');
+    assert.match(await page.locator('#buildings [data-facility97="6"]').getAttribute('aria-label'),/construction blocked/);
+    assert(await page.locator('#terrain97 g').count()>0);
+    assert(await page.locator('#settlement97 .colonist97').count()>0);
+    assert.equal(await page.locator('#orbit97 > ellipse').count(),2);
+    assert.equal(await page.locator('#ship97').getAttribute('display'),'none');
+    await page.evaluate(()=>{s.expedition={i:0,left:100};renderScene97()});
+    assert.equal(await page.locator('#ship97').getAttribute('display'),'inline');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'colony horizontal overflow');
+    await page.evaluate(()=>{s.queue=null;s.paused[3]=false;s.expedition=null;tab('automation')});
     await page.locator('#build94facility').selectOption('5');
     await page.locator('#build94level').fill('35');
     await page.locator('#command94 button').filter({hasText:'Set target'}).click();
