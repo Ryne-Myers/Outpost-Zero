@@ -81,8 +81,13 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     // Galactic frontier map uses live state and supports keyboard navigation.
     await page.evaluate(()=>{s.planet.auto=true;s.planet.cryos={level:1,ore:0,energy:500};s.surveyKnowledge=1000;launchWorld('aurelia');tab('planets')});
     assert.equal(await page.locator('#galaxy99 [data-world99]').count(),13);
-    await page.locator('#galaxy99 [data-world99="aurelia"]').focus();
-    await page.keyboard.press('Enter');
+    // Real HTML controls provide reliable keyboard access across mobile and desktop.
+    await page.locator('#galaxy99 [data-world-button99="aurelia"]').press('Enter');
+    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Traveling/s);
+    // Exercise direct SVG pointer activation separately.
+    await page.locator('#galaxy99 [data-world99="origin"] > circle').first().click();
+    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Origin.*Colonized/s);
+    await page.locator('#galaxy99 [data-world99="aurelia"] > circle').first().click();
     assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Traveling/s);
     await page.locator('#galaxy99 button').filter({hasText:'Open world details'}).click();
     assert(await page.locator('#world99-aurelia').isVisible());
