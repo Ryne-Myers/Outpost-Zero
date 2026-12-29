@@ -98,6 +98,32 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('#world99-aurelia button').filter({hasText:'Install adaptation rank 1'}).click();
     assert.equal(await page.evaluate(()=>s.worlds.aurelia.adapt99),1);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'galaxy horizontal overflow');
+    // Artifact inventory: five real sections, filtering, equip, upgrades and claim.
+    await page.evaluate(()=>{s.artifacts={stellarAnvil:3,magneticCore:2,duneLens:1};s.equipped=[];lootState100().duplicates.stellarAnvil=3;s.r[11]=1000;tab('equipment')});
+    assert(await page.locator('#artifactNav100').isVisible());
+    assert.equal(await page.locator('#artifactNav100 button').count(),5);
+    await page.getByLabel('Filter artifacts').selectOption('industry');
+    assert(await page.locator('#relic100-stellarAnvil').isVisible());
+    assert.equal(await page.locator('#relic100-duneLens').count(),0);
+    await page.locator('#relic100-stellarAnvil').getByRole('button',{name:'Equip',exact:true}).click();
+    assert(await page.evaluate(()=>s.equipped.includes('stellarAnvil')));
+    await page.locator('#relic100-stellarAnvil').getByRole('button',{name:'Refine rank 1',exact:true}).click();
+    assert.equal(await page.evaluate(()=>refinementRank100('stellarAnvil')),1);
+    await page.locator('#artifactNav100').getByRole('button',{name:'Builds',exact:true}).click();
+    await page.locator('#artifactBody100 .costbox').filter({hasText:'Industrial architect'}).getByRole('button',{name:'Equip suggested build'}).click();
+    assert.deepEqual(await page.evaluate(()=>s.equipped),['stellarAnvil','magneticCore']);
+    for(const section of ['Collections','Workshop','Discovery guide']){
+      await page.locator('#artifactNav100').getByRole('button',{name:section,exact:true}).click();
+      assert(await page.locator('#artifactBody100 h3').first().isVisible());
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),section+' horizontal overflow');
+    }
+    await page.evaluate(()=>{for(const m of missionRewards99.slice(0,3))if(!s.discoveries.includes(m.story))s.discoveries.push(m.story);s.r[9]=0;renderArtifactInventory100(true)});
+    await page.locator('#artifactBody100 .costbox').filter({hasText:'Frontier archivist'}).getByRole('button',{name:'Claim archive reward'}).click();
+    assert(await page.evaluate(()=>discoveryState100().claimed.first));
+    await page.evaluate(()=>{s.r.fill(storage());s.fleet=[{module:'standard',mission:null,ready:null}];tab('fleets')});
+    await page.locator('#ancient83Fleet .costbox').filter({hasText:'Relic hunter'}).getByRole('button',{name:'Build and equip'}).click();
+    assert.equal(await page.evaluate(()=>s.fleet[0].config100),'salvage');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'fleet horizontal overflow');
     // Advanced synthetic colony: environmental visuals reflect actual saved state.
     await page.evaluate(()=>{s.l[2]=30;s.l[6]=0;s.queue={i:6,left:100};s.paused[3]=true;s.planet.habitats=3;s.planet.pop=150;s.planet.biosphere=80;s.planet.atmosphere=90;s.orbital=true;s.stellar.projects.dyson.stage=2;tab('colony')});
     assert.equal(await page.locator('#buildings [data-facility97="2"]').getAttribute('data-tier97'),'4');
