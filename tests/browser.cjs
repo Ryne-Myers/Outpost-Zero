@@ -78,6 +78,19 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.evaluate(()=>s.pausedActivities.steel));
     await page.locator('#recipe95-steel button').filter({hasText:'Resume activity'}).click();
     assert(!(await page.evaluate(()=>s.pausedActivities.steel)));
+    // Galactic frontier map uses live state and supports keyboard navigation.
+    await page.evaluate(()=>{s.planet.auto=true;s.planet.cryos={level:1,ore:0,energy:500};s.surveyKnowledge=1000;launchWorld('aurelia');tab('planets')});
+    assert.equal(await page.locator('#galaxy99 [data-world99]').count(),13);
+    await page.locator('#galaxy99 [data-world99="aurelia"]').focus();
+    await page.keyboard.press('Enter');
+    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Traveling/s);
+    await page.locator('#galaxy99 button').filter({hasText:'Open world details'}).click();
+    assert(await page.locator('#world99-aurelia').isVisible());
+    await page.evaluate(()=>{s.worlds.aurelia.travel=0;s.worlds.aurelia.level=3;render(false)});
+    assert.match(await page.locator('#world99-aurelia').innerText(),/Dust storms/);
+    await page.locator('#world99-aurelia button').filter({hasText:'Install adaptation rank 1'}).click();
+    assert.equal(await page.evaluate(()=>s.worlds.aurelia.adapt99),1);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'galaxy horizontal overflow');
     // Advanced synthetic colony: environmental visuals reflect actual saved state.
     await page.evaluate(()=>{s.l[2]=30;s.l[6]=0;s.queue={i:6,left:100};s.paused[3]=true;s.planet.habitats=3;s.planet.pop=150;s.planet.biosphere=80;s.planet.atmosphere=90;s.orbital=true;s.stellar.projects.dyson.stage=2;tab('colony')});
     assert.equal(await page.locator('#buildings [data-facility97="2"]').getAttribute('data-tier97'),'4');
