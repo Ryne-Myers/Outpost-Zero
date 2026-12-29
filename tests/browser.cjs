@@ -83,11 +83,13 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.locator('#galaxy99 [data-world99]').count(),13);
     // Real HTML controls provide reliable keyboard access across mobile and desktop.
     await page.locator('#galaxy99 [data-world-button99="aurelia"]').press('Enter');
+    assert.equal(await page.evaluate(()=>selectedWorld99),'aurelia','Keyboard activation did not update selection state');
+    await page.waitForFunction(()=>document.querySelector('#galaxySelection99').textContent.includes('Aurelia'));
     assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Traveling/s);
     // Exercise direct SVG pointer activation separately.
-    await page.locator('#galaxy99 [data-world99="origin"] > circle').first().click();
+    await page.locator('#galaxy99 [data-world99="origin"] > circle').last().click();
     assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Origin.*Colonized/s);
-    await page.locator('#galaxy99 [data-world99="aurelia"] > circle').first().click();
+    await page.locator('#galaxy99 [data-world99="aurelia"] > circle').last().click();
     assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Traveling/s);
     await page.locator('#galaxy99 button').filter({hasText:'Open world details'}).click();
     assert(await page.locator('#world99-aurelia').isVisible());
