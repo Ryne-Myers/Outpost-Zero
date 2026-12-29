@@ -40,6 +40,19 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     const disciplineNotice=await page.locator('#visibility95 small').innerText();
     await page.evaluate(()=>{for(let i=0;i<100;i++)refreshVisibility95()});
     assert.equal(await page.locator('#visibility95 small').innerText(),disciplineNotice);
+    // Contextual lessons are optional and persist across reload.
+    await page.evaluate(()=>tab('industry'));
+    assert.match(await page.locator('#tips96 h3').innerText(),/Manufacturing earns/);
+    await page.locator('#tips96 button').filter({hasText:'Dismiss tip'}).click();
+    assert(await page.evaluate(()=>dismissedTips96.manufacturing));
+    await page.evaluate(()=>skillView('detail',2));
+    assert.match(await page.locator('#xpGuide96').innerText(),/0.12 discipline XP/);
+    await page.evaluate(()=>materialSource(9));
+    await page.locator('#material95 summary').filter({hasText:'Production dependency tree'}).click();
+    assert(await page.locator('#material95 .chain96').count()>1);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    await page.evaluate(()=>tab('compute'));
+    assert.match(await page.locator('#cuPreview96-2').innerText(),/CU multiplier/);
     // Reach every screen through the actual navigation with show-all enabled.
     await page.evaluate(()=>{if(!showAdvanced95)toggleAdvanced95()});
     const pages=await page.evaluate(()=>Object.entries(navigation).flatMap(([g,items])=>items.map(([id])=>({g,id}))));
@@ -70,6 +83,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.reload();
     await page.locator('#next95').waitFor();
     assert.equal(await page.evaluate(()=>showAdvanced95),true);
+    assert.equal(await page.evaluate(()=>dismissedTips96.manufacturing),true);
     assert.equal(await page.evaluate(()=>s.command94.level),35);
     assert.deepEqual(errors,[],type.name()+' '+viewport.width+' browser errors');
     await context.close();
