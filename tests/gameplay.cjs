@@ -322,6 +322,48 @@ test('advanced equipment is optional, bounded and reserve-aware',()=>{
  assert(Math.abs(e.run("industrialOutput('steel')")-1.06)<1e-9);
  assert.equal(engine(e.state()).run("upgradeRank98('precision')"),1);
 });
+test('frontier catalogue preserves core world and mission IDs; gated launch and travel',()=>{
+ const e=engine();assert.equal(e.run('Object.keys(worldDefs).length'),11);assert.equal(e.run('ancientMission'),3);assert.equal(e.run('fleetMissions.length'),11);
+ e.run("s.unlocked.network=true;s.planet.cryos={level:1,ore:0,energy:0};s.planet.auto=true;s.surveyKnowledge=1000;s.l[5]=30;s.r.fill(storage())");
+ assert(!e.run("worldReady('aurelia')"));e.run("s.unlocked.frontier99=true;launchWorld('aurelia')");
+ assert.equal(e.state().worlds.aurelia.travel,2100);assert(!e.run("worldReady('aurelia')"));
+ e.run("networkStep(2100,1,Array(18).fill(0));networkStep(60,1,Array(18).fill(0))");
+ assert(e.state().worlds.aurelia.stock>0);assert.equal(e.run("worldOutput('aurelia',s.worlds.aurelia)"),16);
+ assert.deepEqual(engine(e.state()).state().worlds.aurelia,e.state().worlds.aurelia);
+});
+test('frontier adaptation and infrastructure consume unreserved materials and persist',()=>{
+ const e=engine();matureWorld(e);
+ e.run("s.unlocked.frontier99=true;s.unlocked.trade99=true;s.worlds.aurelia={...s.worlds.vulcan,level:9};s.reserves[18]=s.r[18]");
+ assert(!e.run("canAdapt99('aurelia')"));e.run("s.reserves[18]=0;adaptWorld99('aurelia');adaptWorld99('aurelia');adaptWorld99('aurelia')");
+ assert.equal(e.run("hazardMultiplier99('aurelia',s.worlds.aurelia)"),1);
+ assert.equal(e.run("adaptationRank99(s.worlds.aurelia)"),3);
+ e.run("installInfra99('aurelia','port');installInfra99('aurelia','depot');installInfra99('aurelia','relay')");
+ assert.equal(e.run("cargoCapacity99(s.worlds.aurelia)"),1750);
+ assert.equal(e.run("cargoTime99('aurelia',s.worlds.aurelia)"),252);
+ assert.equal(e.run("cargoFuel99('aurelia',s.worlds.aurelia)"),54);
+ assert.deepEqual(engine(e.state()).state().worlds.aurelia.infra99,{port:1,depot:1,relay:1});invariants(e);
+});
+test('frontier freight respects fuel budget and Origin storage and preserves in-transit cargo',()=>{
+ const e=engine();matureWorld(e);
+ e.run("s.unlocked.frontier99=true;s.unlocked.trade99=true;s.worlds.aurelia={...s.worlds.vulcan,stock:1000,infra99:{port:1}};s.r[16]=0;s.r[10]=1000;worldAction('aurelia','route');setWorld94('aurelia','fuelBudget',54);s.reserves[10]=1000");
+ assert(!e.run("worldDispatch('aurelia',s.worlds.aurelia,true)"));
+ e.run("s.reserves[10]=0");assert(e.run("worldDispatch('aurelia',s.worlds.aurelia,true)"));
+ assert.equal(e.state().worldOrders94.aurelia.fuelSpent,54);assert.equal(e.state().r[10],946);
+ e.run("s.r[16]=storage();networkStep(280,1,Array(18).fill(0))");assert(e.state().worlds.aurelia.cargo);
+ e.run("s.r[16]=0;networkStep(1,1,Array(18).fill(0))");assert.equal(e.state().worlds.aurelia.cargo,null);
+ assert(!e.run("worldDispatch('aurelia',s.worlds.aurelia,true)"));invariants(e);
+});
+test('frontier mission rewards are collected once, not lost to full storage',()=>{
+ const e=engine();e.run("s.unlocked.frontier99=true;s.surveyKnowledge=450;s.fleet=[{module:'standard',mission:null,ready:null}];s.r[10]=1000;sendFleet(0,firstMission99)");
+ assert(e.state().fleet[0].mission);e.run("fleetStep(900,1,Array(18).fill(0));s.r[16]=storage();collectFleet(0)");
+ assert.equal(e.state().fleet[0].ready,4);e.run("s.r[16]=0;collectFleet(0);collectFleet(0)");
+ assert.equal(e.state().r[16],80);assert.equal(e.state().surveyKnowledge,462);assert.equal(e.state().fleet[0].ready,null);
+ assert.equal(e.state().discoveries.filter(x=>x.startsWith('Aurelia:')).length,1);
+});
+test('optional frontier worlds do not gate existing stellar ascension',()=>{
+ const e=engine();matureWorld(e);e.run("s.unlocked.stellarLegacy=true;for(let p of Object.values(s.stellar.projects))p.stage=3;for(let id of coreWorlds99)s.worlds[id]={...s.worlds.vulcan,ascended:1}");
+ assert(e.run('stellarEligible()'));
+});
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
