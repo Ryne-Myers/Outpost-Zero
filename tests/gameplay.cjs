@@ -270,6 +270,28 @@ test('manual route stop survives conditional rules and explicit reauthorization'
  e.run('showAdvanced95=true');assert(e.run("visiblePages95('galaxy').length===navigation.galaxy.length"));
  e.run('s.command94.build=0;s.command94.level=s.l[0];');assert(e.run("orders95().some(x=>x.status==='Completed')"));
  });
+test('guidance measures actual XP and recognizes paused production',()=>{
+ const e=engine();const before=e.state();e.run('elapsedStep(10)');
+ const after=e.state(),p=JSON.parse(e.run('JSON.stringify(xpStats96(2))'));
+ assert(Math.abs(p.rate-(after.xp[2]-before.xp[2])*360)<1e-7);
+ e.run('s.paused[2]=true;elapsedStep(60)');assert.equal(e.run('xpStats96(2).rate'),0);
+ assert(e.run("xpBlock96(2).includes('paused')"));
+ assert.equal(e.run('xpThreshold96(1)'),0);
+ assert(e.run('xpThreshold96(15)>xpThreshold96(5)'));
+});
+test('dependency trees follow real inputs and preserve player state',()=>{
+ const e=engine();const before=e.state();
+ assert(e.run('chain96(9).children.length>0'));
+ assert(e.run('chain96(9).children.every(x=>resource95(9).inputs.some(y=>y.j===x.node.j&&y.amount===x.amount))'));
+ e.run('labels.forEach((_,j)=>chain96(j));fn.forEach((_,i)=>facilityGain96(i));');
+ assert.deepEqual(e.state(),before);
+});
+test('commission checklist uses discipline XP and protected reserves',()=>{
+ const e=engine();e.run('s.r.fill(storage());s.reserves[5]=s.r[5]');
+ const rows=JSON.parse(e.run("JSON.stringify(checklist96(progression95().goals.find(g=>g.id==='industrial'),objective95Details(progression95().goals.find(g=>g.id==='industrial'))))"));
+ assert(rows.some(r=>r.name==='Manufacturing discipline'&&!r.ok));
+ assert(rows.some(r=>r.name===e.run('labels[5]')&&!r.ok));
+});
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
