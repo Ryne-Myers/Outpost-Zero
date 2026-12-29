@@ -280,7 +280,7 @@ test('guidance measures actual XP and recognizes paused production',()=>{
  assert(e.run('xpThreshold96(15)>xpThreshold96(5)'));
 });
 test('dependency trees follow real inputs and preserve player state',()=>{
- const e=engine();const before=e.state();
+ const e=engine();e.run('industrialState();masteryState();');const before=e.state();
  assert(e.run('chain96(9).children.length>0'));
  assert(e.run('chain96(9).children.every(x=>resource95(9).inputs.some(y=>y.j===x.node.j&&y.amount===x.amount))'));
  e.run('labels.forEach((_,j)=>chain96(j));fn.forEach((_,i)=>facilityGain96(i));');
@@ -291,6 +291,18 @@ test('commission checklist uses discipline XP and protected reserves',()=>{
  const rows=JSON.parse(e.run("JSON.stringify(checklist96(progression95().goals.find(g=>g.id==='industrial'),objective95Details(progression95().goals.find(g=>g.id==='industrial'))))"));
  assert(rows.some(r=>r.name==='Manufacturing discipline'&&!r.ok));
  assert(rows.some(r=>r.name===e.run('labels[5]')&&!r.ok));
+});
+test('computing previews use the real multiplier and preserve allocations',()=>{
+ const e=engine();const a=e.state().a;
+ assert.equal(e.run('cuBoostAt96(s.a[2])'),e.run('cuBoost(2)'));
+ assert(e.run('cuBoostAt96(30)>cuBoostAt96(20)'));
+ e.run('cuPreview96(2)');assert.deepEqual(e.state().a,a);
+});
+test('offline briefing records actual XP and signed inventory deltas',()=>{
+ const e=engine();const before=e.state();e.run('let snapshot96=snapshot94();elapsedStep(30);return94(snapshot96,30)');
+ const after=e.state();assert(Math.abs(after.briefing94.xp96[2]-(after.xp[2]-before.xp[2]))<1e-8);
+ assert(Math.abs(after.briefing94.resources96[0]-(after.r[0]-before.r[0]))<1e-8);
+ assert.deepEqual(engine(after).state().briefing94,after.briefing94);
 });
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
