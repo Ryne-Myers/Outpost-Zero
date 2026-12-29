@@ -364,6 +364,67 @@ test('optional frontier worlds do not gate existing stellar ascension',()=>{
  const e=engine();matureWorld(e);e.run("s.unlocked.stellarLegacy=true;for(let p of Object.values(s.stellar.projects))p.stage=3;for(let id of coreWorlds99)s.worlds[id]={...s.worlds.vulcan,ascended:1}");
  assert(e.run('stellarEligible()'));
 });
+// v0.10.0: deterministic loot rolls and synthetic late-game states.
+test('frontier relics: guaranteed discovery, duplicate preservation, blocked collection and save round trip',()=>{
+ const e=engine();e.run("s.unlocked.frontier99=true;s.unlocked.deepFrontier99=true");
+ for(let i=0;i<9;i++)assert.equal(e.run("lootCollect100(firstMission99+4,.999)"),null);
+ assert.equal(e.run("lootAttempts100('moonPrism')"),9);
+ const restored=engine(e.state());assert.equal(restored.run("lootAttempts100('moonPrism')"),9);
+ assert.equal(restored.run("lootCollect100(firstMission99+4,.999).id"),'moonPrism');
+ assert.equal(restored.state().artifacts.moonPrism,1);
+ restored.run("s.artifacts.moonPrism=5;lootCollect100(firstMission99+4,0)");
+ assert.equal(restored.state().artifacts.moonPrism,5);assert.equal(restored.run("duplicateCount100('moonPrism')"),1);
+ assert.equal(restored.state().discoveries.filter(x=>x.startsWith('Artifact recovered: Lunar')).length,1);
+ restored.run("s.fleet=[{module:'standard',mission:null,ready:firstMission99}];s.r[16]=storage();Math.random=()=>0;collectFleet(0)");
+ assert(!restored.state().artifacts.duneLens);assert.equal(restored.run("lootAttempts100('duneLens')"),0);
+ restored.run("s.r[16]=0;collectFleet(0);collectFleet(0)");
+ assert.equal(restored.state().artifacts.duneLens,1);assert.equal(restored.run("duplicateCount100('duneLens')"),0);
+});
+test('duplicate refinement is capped, reserve-aware and does not consume the original artifact',()=>{
+ const e=engine();e.run("s.unlocked.relicRefine100=true;s.artifacts.stellarAnvil=5;s.l[5]=30;s.r.fill(storage());lootState100().duplicates.stellarAnvil=10;s.reserves[19]=s.r[19]");
+ assert(!e.run("canRefine100('stellarAnvil')"));
+ e.run("s.reserves[19]=0");const before=e.state();
+ e.run("for(let i=0;i<5;i++)refineRelic100('stellarAnvil')");
+ const after=e.state();assert.equal(after.artifacts.stellarAnvil,5);assert.equal(after.loot100.refined.stellarAnvil,3);assert.equal(after.loot100.duplicates.stellarAnvil,4);
+ assert.equal(before.r[11]-after.r[11],60);assert.equal(before.r[19]-after.r[19],30);
+ assert.equal(e.run("refinementBonus100('industry')"),0);e.run("s.equipped=['stellarAnvil']");
+ assert(Math.abs(e.run("refinementBonus100('industry')")-.09)<1e-9);
+ assert.deepEqual(engine(after).state().loot100,after.loot100);invariants(e);
+});
+test('collections and equipment synergies are bounded and removable augmentation is reusable',()=>{
+ const e=engine();e.run("s.unlocked.augment=true;s.unlocked.ancient83=true;s.unlocked.relicBuild100=true;s.l[5]=30;s.r.fill(storage());s.artifacts={matrix:1,magneticCore:2,stellarAnvil:5,prism:1,cipher:1,weave:1,lens:1};s.equipped=[]");
+ assert(Math.abs(e.run("collectionBonus100('industry')")-.08)<1e-9);
+ assert(Math.abs(e.run("collectionBonus100('research')")-.03)<1e-9);
+ assert.equal(e.run("buildBonus100('industry')"),0);
+ const before=e.state();e.run("applyBuild100('industry')");assert.deepEqual(e.state().equipped,['stellarAnvil','magneticCore']);assert.deepEqual(e.state().r,before.r);
+ assert.equal(e.run("buildBonus100('industry')"),.06);assert.equal(e.run("buildBonus100('mining')"),0);
+ e.run("ancientCraftMod('synthesis');ancientFitRelic('lens','synthesis')");assert(!e.state().planet.aug.lens);
+ e.run("ancientFitRelic('stellarAnvil','synthesis')");assert.equal(e.state().planet.aug.stellarAnvil,'synthesis');assert.equal(e.state().ancient83.ownedMods.synthesis,0);
+ e.run("ancientFitRelic('stellarAnvil','none')");assert.equal(e.state().ancient83.ownedMods.synthesis,1);
+ e.run("s.equipped=['stellarAnvil','lens']");assert.equal(e.run("buildBonus100('industry')"),.02);assert.equal(e.run("buildBonus100('mining')"),.02);
+ invariants(e);
+});
+test('ship configurations charge once, respect reserves, lock in flight and match mission previews',()=>{
+ const e=engine();e.run("s.unlocked.shipConfig100=true;s.unlocked.frontier99=true;s.surveyKnowledge=1000;s.l[5]=30;s.r.fill(storage());s.fleet=[{module:'standard',mission:null,ready:null}];s.reserves[17]=s.r[17]");
+ assert(!e.run("canShipConfig100(0,'salvage')"));e.run("s.reserves[17]=0;fitConfig100(0,'salvage')");
+ assert.equal(e.state().fleet[0].config100,'salvage');assert.equal(e.run("fleetFuel(s.fleet[0],firstMission99)"),132);
+ assert.equal(e.run("missionDuration100(s.fleet[0],firstMission99)"),1035);
+ assert(Math.abs(e.run("relicChance100('duneLens',s.fleet[0])")-.42)<1e-9);
+ const before=e.state();e.run("fitConfig100(0,'standard');fitConfig100(0,'salvage')");assert.deepEqual(e.state().r,before.r);
+ e.run("sendFleet(0,firstMission99);fitConfig100(0,'standard')");assert.equal(e.state().fleet[0].config100,'salvage');assert.equal(e.state().fleet[0].mission.left,1035);
+ assert.deepEqual(engine(e.state()).state().fleet,e.state().fleet);
+ e.run("fleetStep(1035,1,Array(18).fill(0));fitConfig100(0,'standard')");assert.equal(e.state().fleet[0].config100,'salvage');
+ e.run("s.r[16]=0;Math.random=()=>.4;collectFleet(0)");assert.equal(e.state().artifacts.duneLens,1);
+ e.run("fitConfig100(0,'standard')");assert.equal(e.state().fleet[0].config100,'standard');invariants(e);
+});
+test('archive rewards are one-time, retroactive, storage-safe and saved',()=>{
+ const e=engine();e.run("s.unlocked.frontier99=true;s.discoveries=missionRewards99.slice(0,3).map(m=>m.story);s.r[9]=storage()");
+ assert.equal(e.run("discoveryProgress100('first').done"),3);assert(!e.run("canClaimDiscovery100('first')"));
+ e.run("s.r[9]=0");const before=e.state();e.run("claimDiscovery100('first');claimDiscovery100('first')");
+ const after=e.state();assert.equal(after.r[9],35);assert.equal(after.r[11]-before.r[11],15);
+ assert.equal(after.loot100.claimed.first,true);assert(!engine(after).run("canClaimDiscovery100('first')"));
+ assert(!e.run("canClaimDiscovery100('complete')"));invariants(e);
+});
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
