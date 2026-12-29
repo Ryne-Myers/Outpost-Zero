@@ -30,6 +30,16 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('#material95 h3').waitFor();
     await page.locator('#material95 button').filter({hasText:'Open production source'}).click();
     await page.locator('#skillDetailPage').waitFor({state:'visible'});
+    // Repeated renders must not append locked-content notices.
+    await page.evaluate(()=>{if(showAdvanced95)toggleAdvanced95();tab('industry')});
+    const notice=await page.locator('#visibility95 small').innerText();
+    assert.match(notice,/locked recipes hidden/);
+    await page.evaluate(()=>{for(let i=0;i<100;i++)refreshVisibility95()});
+    assert.equal(await page.locator('#visibility95 small').innerText(),notice);
+    await page.evaluate(()=>tab('disciplines'));
+    const disciplineNotice=await page.locator('#visibility95 small').innerText();
+    await page.evaluate(()=>{for(let i=0;i<100;i++)refreshVisibility95()});
+    assert.equal(await page.locator('#visibility95 small').innerText(),disciplineNotice);
     // Reach every screen through the actual navigation with show-all enabled.
     await page.evaluate(()=>{if(!showAdvanced95)toggleAdvanced95()});
     const pages=await page.evaluate(()=>Object.entries(navigation).flatMap(([g,items])=>items.map(([id])=>({g,id}))));
