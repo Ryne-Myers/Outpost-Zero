@@ -136,6 +136,22 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.locator('#ship97').getAttribute('display'),'inline');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'colony horizontal overflow');
     await page.evaluate(()=>{s.queue=null;s.paused[3]=false;s.expedition=null;tab('automation')});
+    // Advanced autonomy controls: authorization, persistence and manual stop.
+    await page.evaluate(()=>{s.r[2]=0;s.reserves[2]=10;s.ai86.on=false;economy93().guide=false;s.paused[2]=true;render(false)});
+    await page.locator('#stock110Material').selectOption('2');
+    await page.locator('#stock110Target').fill('100');
+    await page.getByRole('button',{name:'Authorize stock order',exact:true}).click();
+    assert(await page.evaluate(()=>s.autonomy110.on));
+    assert.match(await page.locator('#stock110Status').innerText(),/Manufacturing is paused/);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'autonomy horizontal overflow');
+    await page.getByRole('button',{name:'Stop order',exact:true}).click();
+    assert(!(await page.evaluate(()=>s.autonomy110.on)));
+    await page.evaluate(()=>{s.paused[2]=false;ranks110().rank=1;s.r.fill(storage());render(false)});
+    await page.locator('#facility110Select').selectOption('0');
+    await page.getByRole('button',{name:'Authorize preparation',exact:true}).click();
+    await page.waitForFunction(()=>s.autonomy110.ready);
+    assert.equal(await page.evaluate(()=>s.queue),null);
+    assert.match(await page.locator('#facility110Ready').innerText(),/preparation finished/);
     await page.locator('#build94facility').selectOption('5');
     await page.locator('#build94level').fill('35');
     await page.locator('#command94 button').filter({hasText:'Set target'}).click();
