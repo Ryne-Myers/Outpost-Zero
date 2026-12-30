@@ -21,7 +21,7 @@ jobs:
           node-version: '22'
       - run: node tests/gameplay.cjs
   progression:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -45,7 +45,7 @@ jobs:
           name: progression-${{ matrix.policy }}
           path: progression-${{ matrix.policy }}.log
   balance-experiments:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
