@@ -457,6 +457,38 @@ test('autonomy certification requires earned orders and pays above reserves',()=
  e.run('s.reserves[5]=0;upgradeAutonomy110()');assert.equal(e.state().autonomyRanks110.rank,1);invariants(e);
 });
 
+
+function civilizationFixture120(){let e=engine();e.run("for(const t of technologies)s.unlocked[t[0]]=true;s.l[5]=30;s.planet.habitats=10;s.planet.pop=25;s.planet.atmosphere=50;s.planet.temp=50;s.planet.radiation=50;s.planet.biosphere=50;s.planet.education=0;s.r.fill(storage());");return e}
+test('civilization identity is safe, persisted and charter adoption is earned',()=>{
+ const e=engine();assert.equal(e.state().identity120.name,'Origin');assert(!e.run("adoptCharter120('industry')"));
+ e.run("renameColony120('  New Dawn  ')");assert.equal(e.state().identity120.name,'New Dawn');assert.equal(engine(e.state()).state().identity120.name,'New Dawn');
+ const f=civilizationFixture120();assert(f.run("adoptCharter120('industry')"));assert(!f.run("adoptCharter120('science')"));assert.equal(f.state().council120.pending,'founding');assert.equal(f.run("charterBonus120('industry')"),.04);
+ f.run('s.planet.pop=100;s.planet.education=20');assert.equal(f.run('charterRank120()'),2);f.run('s.planet.pop=500;s.planet.education=50;s.planet.biosphere=100');assert.equal(f.run('charterRank120()'),3);assert.equal(f.run("charterBonus120('science')"),0);
+});
+test('settlement readiness respects reserves, has bounded bonuses and no new upkeep',()=>{
+ const e=civilizationFixture120();e.run('s.planet.pop=50;s.planet.education=100;s.planet.atmosphere=100;s.planet.temp=100;s.planet.radiation=0;s.planet.biosphere=100');
+ assert(Math.abs(e.run('settlementGrowth120()')-1.2)<1e-9);e.run('s.reserves[14]=s.r[14]');assert.equal(e.run('settlement120().coverage'),0);assert(Math.abs(e.run('settlementGrowth120()')-1.1)<1e-9);
+ e.run('s.paused[8]=s.paused[9]=s.paused[10]=true;s.planet.auto=false');let b=e.state();e.run('elapsedStep(30)');assert.equal(e.state().planet.pop,b.planet.pop);assert.equal(e.state().r[14],b.r[14]);invariants(e);
+});
+test('civic construction pays once above reserves, progresses offline and persists',()=>{
+ const e=civilizationFixture120();e.run("adoptCharter120('industry');s.reserves[2]=s.r[2]");assert(!e.run("startCivic120('academy')"));e.run('s.reserves[2]=0');let b=e.state();assert(e.run("startCivic120('academy')"));assert.equal(e.state().r[2],b.r[2]-500);assert(!e.run("startCivic120('academy')"));assert(!e.run("startCivic120('university')"));
+ e.run('elapsedStep(300)');let f=engine(e.state());assert.equal(f.state().civic120.queue.id,'academy');f.run('elapsedStep(300)');assert.equal(f.state().civic120.queue,null);assert.equal(f.run("civicBonus120('academy')"),.04);assert(!f.run("startCivic120('academy')"));assert(engine(f.state()).state().civic120.done.academy);invariants(f);
+});
+test('council decisions wait indefinitely, respect reserves and grant only selected policy',()=>{
+ const e=civilizationFixture120();e.run("adoptCharter120('science');s.reserves[4]=s.r[4];elapsedStep(60)");assert.equal(e.state().council120.pending,'founding');assert(!e.run("councilChoose120('founding','skills')"));e.run('s.reserves[4]=0');let b=e.state();assert(e.run("councilChoose120('founding','skills')"));assert.equal(e.state().r[4],b.r[4]-500);assert(!e.run("councilChoose120('founding','supplies')"));assert.equal(e.run("councilBonus120('training')"),.03);assert.equal(e.run("councilBonus120('distribution')"),0);
+ e.run('s.planet.pop=100;elapsedStep(1)');assert.equal(e.state().council120.pending,'hundred');assert.equal(engine(e.state()).state().council120.pending,'hundred');invariants(e);
+});
+test('civilization archive records once, survives saves and backfills old colonies',()=>{
+ const e=civilizationFixture120();e.run("adoptCharter120('community');historyStep120();historyStep120()");let a=e.state().history120;assert.equal(new Set(a.map(x=>x.id)).size,a.length);assert(a.some(x=>x.id==='charter'));assert(a.some(x=>x.id==='pop25'));assert.deepEqual(engine(e.state()).state().history120,a);
+ let old=e.state();delete old.history120;let f=engine(old);assert.equal(f.state().history120.find(x=>x.id==='pop25').time,null);assert.equal(f.state().history120.find(x=>x.id==='outpost').time,0);
+});
+test('all 24 civilization paths retain mutually exclusive choices and bounded benefits',()=>{
+ for(const ch of ['industry','science','community'])for(const first of ['skills','supplies'])for(const second of ['education','housing'])for(const third of ['innovation','resilience']){
+  const e=civilizationFixture120();e.run("s.planet.pop=500;s.planet.education=50;s.planet.biosphere=100");assert(e.run("adoptCharter120('"+ch+"')"));for(const [id,choice] of [['founding',first],['hundred',second],['frontier',third]])assert(e.run("councilChoose120('"+id+"','"+choice+"')"));
+  assert.equal(Object.keys(e.state().council120.resolved).length,3);assert.equal(e.state().council120.pending,'');assert(e.run('settlementGrowth120()')<=1.2*1.12*1.04*1.05+1e-9);assert.equal(e.run("charterBonus120('"+ch+"')"),.12);invariants(e);
+ }
+});
+
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
