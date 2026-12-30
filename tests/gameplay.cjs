@@ -425,6 +425,38 @@ test('archive rewards are one-time, retroactive, storage-safe and saved',()=>{
  assert.equal(after.loot100.claimed.first,true);assert(!engine(after).run("canClaimDiscovery100('first')"));
  assert(!e.run("canClaimDiscovery100('complete')"));invariants(e);
 });
+
+function autonomyFixture110(){const e=engine();e.run("for(const t of technologies)s.unlocked[t[0]]=true;s.command94.tier=3;s.l[5]=20;s.l[6]=5;s.r.fill(0);s.r[0]=1000;s.r[1]=1000;s.r[3]=1000;s.paused[0]=true;setRecipes(['fuel']);");return e}
+test('autonomy requires commissioning and explicit feasible authorization',()=>{
+ const e=engine();e.run('start110(2,100)');assert(!e.state().autonomy110.on);
+ const a=autonomyFixture110();a.run('start110(2,storage()+1)');assert(!a.state().autonomy110.on);
+ a.run('s.reserves[2]=10;start110(2,40)');assert(a.state().autonomy110.on);assert.equal(a.state().autonomy110.target,40);invariants(a);
+});
+test('autonomy completes offline, restores recipes and records result once',()=>{
+ const e=autonomyFixture110();e.run('s.reserves[2]=10;start110(2,40);let before110=snapshot94();elapsedStep(300);return94(before110,300)');
+ const a=e.state();assert(!a.autonomy110.on);assert.equal(a.active[2],'fuel');assert(a.r[2]>=50-1e-7);assert.equal(a.reserves[2],10);assert.equal(a.autonomyRanks110.completed,1);assert.equal(a.autonomyResults110.completed,1);assert.equal(a.briefing94.autonomy.completed,1);
+ e.run('elapsedStep(10)');assert.equal(e.state().autonomyResults110.completed,1);invariants(e);
+});
+test('autonomy hold respects permanent reserves and releases on cancel',()=>{
+ const e=autonomyFixture110();e.run('s.r[2]=50;s.reserves[2]=10;start110(2,100);stockHolds110=stockProtection110()');
+ assert.equal(e.run('available(2)'),0);assert.equal(e.run('available110Base(2)'),40);
+ e.run('stockHolds110=null;cancel110()');assert.equal(e.run('available(2)'),40);assert.equal(e.state().active[2],'fuel');invariants(e);
+});
+test('autonomy survives save migration and manual recipe override',()=>{
+ const e=autonomyFixture110();e.run('start110(2,100);elapsedStep(3)');
+ const b=engine(e.state());assert(b.state().autonomy110.on);assert.equal(b.state().autonomy110.target,100);
+ b.run("change(2,'circuits')");assert(!b.state().autonomy110.on);assert.equal(b.state().active[2],'circuits');invariants(b);
+});
+test('strategic facility preparation does not start construction',()=>{
+ const e=autonomyFixture110();e.run('ranks110().rank=1;s.r.fill(storage());startFacility110(0);step(1)');
+ assert(e.state().autonomy110.ready);assert(!e.state().autonomy110.on);assert.equal(e.state().queue,null);assert.equal(e.state().l[0],1);invariants(e);
+});
+test('autonomy certification requires earned orders and pays above reserves',()=>{
+ const e=autonomyFixture110();e.run('s.r.fill(storage());s.xp[2]=1e8;upgradeAutonomy110()');assert.equal(e.state().autonomyRanks110.rank,0);
+ e.run('ranks110().completed=3;s.reserves[5]=s.r[5];upgradeAutonomy110()');assert.equal(e.state().autonomyRanks110.rank,0);
+ e.run('s.reserves[5]=0;upgradeAutonomy110()');assert.equal(e.state().autonomyRanks110.rank,1);invariants(e);
+});
+
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
