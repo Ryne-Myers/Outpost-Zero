@@ -239,6 +239,33 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.evaluate(()=>s.factions140.meridian.event.claimed));
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'diplomacy horizontal overflow');
     await page.evaluate(()=>{s.reputation130.rank=1;save()});
+
+    // Galactic security: navigation, shipyard, installations, cooperative deployment and rewards.
+    await page.evaluate(()=>{s.unlocked.defense=true;s.defense=100;s.surveyKnowledge=650;s.r.fill(storage());s.reserves={};tab('diplomacy');render(false)});
+    await page.locator('#security150DiplomacyLink').getByRole('button',{name:'Open Galactic security',exact:true}).click();
+    assert(await page.locator('#security').isVisible());
+    const corridor=page.locator('#threat150-corridor');
+    await corridor.getByRole('button',{name:'Investigate signal',exact:true}).click();
+    await page.locator("#security150Fleet button[onclick=\"buildSecurityShip150('escort')\"]").click();
+    await page.evaluate(()=>{securityShipStep150(180);render(false)});
+    await page.locator("#security150Fleet button[onclick=\"buildSecurityShip150('guardian')\"]").click();
+    await page.evaluate(()=>{securityShipStep150(360);render(false)});
+    await page.locator("#security150Infrastructure button[onclick=\"buildSecurityInfra150('vulcan')\"]").click();
+    await page.evaluate(()=>{securityInfraStep150(240);render(false)});
+    await corridor.getByRole('button',{name:'Assign Escort corvette',exact:true}).click();
+    await corridor.getByRole('button',{name:'Assign Guardian frigate',exact:true}).click();
+    await corridor.getByRole('button',{name:'Request faction assistance',exact:true}).click();
+    assert(await page.evaluate(()=>operationAssessment150('corridor').ready));
+    await corridor.getByRole('button',{name:'Authorize operation',exact:true}).click();
+    assert.equal(await page.evaluate(()=>securityCommand150().reserved),2);
+    assert(await page.locator("#security150Fleet button[onclick=\"retireSecurityShip150('escort')\"]").isDisabled());
+    await page.evaluate(()=>{securityOperationStep150(300);s.r[6]=0;s.r[10]=0;render(false)});
+    assert.match(await corridor.innerText(),/Operation successful/);
+    await corridor.getByRole('button',{name:'Claim operation reward',exact:true}).click();
+    await page.locator('#security150Certification').getByRole('button',{name:'Earn Corridor Protector',exact:true}).click();
+    assert.equal(await page.evaluate(()=>securityRank150()),1);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'security horizontal overflow');
+    await page.evaluate(()=>save());
     await page.evaluate(()=>tab('settings'));
     await page.getByRole('button',{name:'Export save',exact:true}).click();
     const exported=JSON.parse(await page.locator('#saveText').inputValue());
@@ -247,6 +274,8 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(exported.civic120.done.academy,true);
     assert.equal(exported.reputation130.rank,1);
     assert.equal(exported.factions140.meridian.event.claimed,true);
+    assert.equal(exported.securityOperations150.corridor.claimed,true);
+    assert.equal(exported.securityRank150,1);
     assert.equal(exported.worlds.vulcan.contract130.claimed,true);
     // Verify preference and game save across reload.
     await page.reload();
@@ -260,6 +289,9 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.evaluate(()=>s.worlds.vulcan.contract130.claimed),true);
     assert.equal(await page.evaluate(()=>factionTrust140('meridian')),100);
     assert.equal(await page.evaluate(()=>s.factions140.meridian.event.claimed),true);
+    assert.equal(await page.evaluate(()=>securityRank150()),1);
+    assert.equal(await page.evaluate(()=>s.securityOperations150.corridor.claimed),true);
+    assert.equal(await page.evaluate(()=>securityFleetCount150()),2);
     assert.deepEqual(errors,[],type.name()+' '+viewport.width+' browser errors');
     await context.close();
     console.log('PASS '+type.name()+' '+viewport.width+'px navigation, resource links, production, automation and reload');
