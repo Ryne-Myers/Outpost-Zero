@@ -489,6 +489,31 @@ test('all 24 civilization paths retain mutually exclusive choices and bounded be
  }
 });
 
+
+function tradeFixture130(){let e=engine();matureWorld(e);e.run("s.unlocked.trade99=true;s.worlds.vulcan.level=4;for(let id of ['eden','nexus'])s.worlds[id]={...s.worlds.vulcan};s.r.fill(storage());s.reserves={};");return e}
+test('economic roles require earned development and protected materials',()=>{
+ const e=tradeFixture130();let rate=e.run("worldRate('vulcan',s.worlds.vulcan)");e.run('s.reserves[2]=s.r[2]');assert(!e.run("establishEconomy130('vulcan','export')"));e.run('s.reserves[2]=0');let b=e.state();assert(e.run("establishEconomy130('vulcan','export')"));assert.equal(e.state().r[2],b.r[2]-400);assert(Math.abs(e.run("worldRate('vulcan',s.worlds.vulcan)")/rate-1.12)<1e-9);assert(!e.run("establishEconomy130('vulcan','knowledge')"));assert(e.run("establishEconomy130('nexus','knowledge')"));assert.equal(e.run("economyResearch130(s.worlds.nexus)"),1.15);assert.equal(engine(e.state()).state().worlds.vulcan.economy130.role,'export');invariants(e);
+});
+test('direct freight conserves stock and fuel, reserves incoming quantity and survives save',()=>{
+ const e=tradeFixture130();let b=e.state(),fuel=e.run("supplySources130('vulcan').find(x=>x.id==='eden').fuel");assert(e.run("dispatchSupply130('eden','vulcan')"));assert.equal(e.state().worlds.eden.stock,b.worlds.eden.stock-300);assert.equal(e.state().r[14],b.r[14]);assert.equal(e.state().r[10],b.r[10]-fuel);assert(!e.run("dispatchSupply130('origin','vulcan')"));assert(!e.run("worldDispatch('eden',s.worlds.eden,false)"));
+ let f=engine(e.state());assert.equal(f.state().supply130.length,1);f.run('elapsedStep(s.supply130[0].left)');assert.equal(f.state().supply130.length,0);assert.equal(f.state().worlds.vulcan.demand130.delivered,300);assert.equal(f.run("demandEffect130('vulcan',s.worlds.vulcan,'output')"),1.08);assert.equal(f.run('tradePoints130()'),1);invariants(f);
+});
+test('Origin reserves protect cargo and fuel; partial suppliers cannot overfill demands',()=>{
+ const e=tradeFixture130();e.run('s.reserves[10]=s.r[10]');assert(!e.run("dispatchSupply130('origin','eden')"));e.run('s.reserves[10]=0;s.reserves[2]=s.r[2]-100');assert(e.run("dispatchSupply130('origin','eden')"));assert.equal(e.state().supply130[0].qty,100);assert(e.run("dispatchSupply130('vulcan','eden')"));assert.equal(e.state().supply130[1].qty,300);assert(!e.run("dispatchSupply130('vulcan','nexus')"));e.run('supplyStep130(86400)');assert.equal(e.state().worlds.eden.demand130.delivered,400);assert.equal(e.run('tradePoints130()'),1);invariants(e);
+});
+test('contract unlock, dispatch, persistence and storage-safe one-time claims',()=>{
+ const e=tradeFixture130();assert(!e.run("contractAccept130('vulcan')"));e.run("applyDemandDelivery130('vulcan',300)");assert(e.run("contractAccept130('vulcan')"));assert(e.run("dispatchSupply130('origin','vulcan','contract')"));assert.equal(e.state().supply130[0].qty,500);assert(e.run("dispatchSupply130('eden','vulcan','contract')"));let f=engine(e.state());assert.equal(f.state().supply130.length,2);f.run('supplyStep130(86400)');assert.equal(f.state().worlds.vulcan.contract130.delivered,600);assert(!f.run("contractClaim130('vulcan')"));f.run('s.r[6]=0');assert(f.run("contractClaim130('vulcan')"));assert.equal(f.state().r[6],120);assert(!f.run("contractClaim130('vulcan')"));assert.equal(f.run('tradePoints130()'),3);assert.equal(engine(f.state()).run('tradePoints130()'),3);invariants(f);
+});
+test('trade reputation caps at nine and discounts are explicitly earned',()=>{
+ const e=tradeFixture130();let base=e.run("cargoFuel99('vulcan',s.worlds.vulcan)");assert(!e.run('certifyTrade130()'));e.run("for(let id of Object.keys(demandDefs130)){applyDemandDelivery130(id,demandDefs130[id].qty);contractAccept130(id);contractDeliver130(id,contracts130[id].qty);for(let j of Object.keys(contracts130[id].reward))s.r[j]=0;contractClaim130(id)}");assert.equal(e.run('tradePoints130()'),9);assert(e.run('certifyTrade130()'));assert(e.run('certifyTrade130()'));assert(e.run('certifyTrade130()'));assert(!e.run('certifyTrade130()'));assert.equal(e.run('tradeFuel130()'),.85);assert.equal(e.run('tradeTime130()'),.9);assert(e.run("cargoFuel99('vulcan',s.worlds.vulcan)")<base);assert(!e.run("awardTrade130('vulcan','contract')"));assert.equal(engine(e.state()).run('tradeRank130()'),3);invariants(e);
+});
+test('bounded freight obeys authorization, budget, stopping and reload',()=>{
+ const e=tradeFixture130();assert(!e.run("authorizeFreight130('origin','vulcan','demand',1000)"));e.run("awardTrade130('eden','demand');awardTrade130('eden','contract');awardTrade130('nexus','contract');certifyTrade130();certifyTrade130();applyDemandDelivery130('vulcan',300);contractAccept130('vulcan')");let fuel=e.run("supplySources130('vulcan','contract').find(x=>x.id==='origin').fuel");assert(e.run("authorizeFreight130('origin','vulcan','contract',"+fuel+")"));e.run('freightOrderStep130()');assert.equal(e.state().freightOrder130.spent,fuel);assert.equal(e.state().freightOrder130.sent,500);let f=engine(e.state());f.run('supplyStep130(86400);freightOrderStep130()');assert.equal(f.state().freightOrder130.sent,500);assert.equal(f.state().supply130.length,0);f.run('cancelFreight130()');assert(!f.state().freightOrder130.active);assert.equal(f.state().worlds.vulcan.contract130.delivered,500);invariants(f);
+});
+test('economic dashboard separates local stocks and ascension protects active freight',()=>{
+ const e=tradeFixture130();e.run("s.worlds.vulcan.level=10;s.worlds.vulcan.research=1500;s.worlds.vulcan.auto=true");assert(e.run("dispatchSupply130('vulcan','eden')"));assert(!e.run("canAscend('vulcan',s.worlds.vulcan)"));assert.equal(e.run('galacticEconomy130().freight.length'),1);assert.equal(e.run('galacticEconomy130().production.find(x=>x.material===2).stock'),e.state().worlds.vulcan.stock);e.run('supplyStep130(86400)');assert(e.run("canAscend('vulcan',s.worlds.vulcan)"));invariants(e);
+});
+
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
