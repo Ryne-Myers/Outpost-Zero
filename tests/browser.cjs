@@ -183,7 +183,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('#galactic130Body .objective').getByRole('button',{name:'Manage Vulcan'}).click();
     const demand=page.locator('#world99-vulcan details').filter({has:page.locator('summary',{hasText:'Planetary supply demand'})});
     assert(await demand.evaluate(el=>el.open));
-    await demand.locator('.costbox').filter({has:page.locator('b',{hasText:/^Eden$/})}).getByRole('button',{name:'Dispatch supply'}).click();
+    await demand.locator("button[onclick=\"dispatchSupply130('eden','vulcan','demand')\"]").click();
     assert.equal(await page.evaluate(()=>s.supply130.length),1);
     await page.evaluate(()=>{supplyStep130(86400);render(false)});
     assert(await demand.evaluate(el=>el.open));
@@ -191,7 +191,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     const contract=page.locator('#world99-vulcan details').filter({has:page.locator('summary',{hasText:'Trade contract'})});
     await contract.locator('summary').click();
     await contract.getByRole('button',{name:'Accept contract'}).click();
-    await contract.locator('.costbox').filter({has:page.locator('b',{hasText:/^Eden$/})}).getByRole('button',{name:'Dispatch supply'}).click();
+    await contract.locator("button[onclick=\"dispatchSupply130('eden','vulcan','contract')\"]").click();
     await page.evaluate(()=>{supplyStep130(86400);s.r[6]=0;render(false)});
     await contract.getByRole('button',{name:'Claim reward'}).click();
     assert(await page.evaluate(()=>s.worlds.vulcan.contract130.claimed));
