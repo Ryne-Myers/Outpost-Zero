@@ -203,6 +203,42 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'galactic economy horizontal overflow');
     await page.evaluate(()=>{document.activeElement?.blur();tab('planets');render(false)});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'freight ledger horizontal overflow');
+
+    // Diplomacy: real navigation, reserve-aware first contact, missions, accord and event claim.
+    await page.evaluate(()=>{s.surveyKnowledge=650;s.r.fill(storage());s.reserves[6]=s.r[6];tab('galacticEconomy');render(false)});
+    await page.locator('#diplomacy140Economy').getByRole('button',{name:'Open diplomacy',exact:true}).click();
+    assert(await page.locator('#diplomacy').isVisible());
+    const faction=page.locator('#faction140-meridian');
+    await faction.getByRole('button',{name:'Locate faction',exact:true}).click();
+    const contact=faction.locator('details').filter({has:page.locator('summary',{hasText:/^First contact/})});
+    await contact.locator('summary').click();
+    const logistics=contact.locator("button[onclick=\"resolveContact140('meridian','logistics')\"]");
+    assert(await logistics.isDisabled());
+    await page.evaluate(()=>{s.reserves[6]=0;render(false)});
+    assert(await contact.evaluate(el=>el.open));
+    await logistics.click();
+    assert.equal(await page.evaluate(()=>factionTrust140('meridian')),15);
+    const missions=faction.locator('details').filter({has:page.locator('summary',{hasText:/^Faction missions/})});
+    await missions.locator('summary').click();
+    await missions.locator("button[onclick=\"acceptMission140('meridian',1)\"]").click();
+    await missions.locator("button[onclick=\"completeMission140('meridian',1)\"]").click();
+    assert.equal(await page.evaluate(()=>factionTrust140('meridian')),35);
+    const accord=faction.locator('details').filter({has:page.locator('summary',{hasText:/^Diplomatic agreement/})});
+    await accord.locator('summary').click();
+    await accord.getByRole('button',{name:'Ratify agreement',exact:true}).click();
+    assert.equal(await page.evaluate(()=>factionTrust140('meridian')),50);
+    await page.evaluate(()=>{awardTrade130('eden','demand');awardTrade130('eden','contract');s.reputation130.rank=2;render(false)});
+    await missions.locator("button[onclick=\"acceptMission140('meridian',2)\"]").click();
+    await missions.locator("button[onclick=\"completeMission140('meridian',2)\"]").click();
+    const event=faction.locator('details').filter({has:page.locator('summary',{hasText:/^Galactic event/})});
+    await event.locator('summary').click();
+    await event.locator("button[onclick=\"resolveEvent140('meridian','fuel')\"]").click();
+    assert.equal(await page.evaluate(()=>factionTrust140('meridian')),100);
+    await page.evaluate(()=>{s.r[9]=0;render(false)});
+    await event.getByRole('button',{name:'Claim event reward',exact:true}).click();
+    assert(await page.evaluate(()=>s.factions140.meridian.event.claimed));
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'diplomacy horizontal overflow');
+    await page.evaluate(()=>{s.reputation130.rank=1;save()});
     await page.evaluate(()=>tab('settings'));
     await page.getByRole('button',{name:'Export save',exact:true}).click();
     const exported=JSON.parse(await page.locator('#saveText').inputValue());
@@ -210,6 +246,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(exported.identity120.name,'New Dawn');
     assert.equal(exported.civic120.done.academy,true);
     assert.equal(exported.reputation130.rank,1);
+    assert.equal(exported.factions140.meridian.event.claimed,true);
     assert.equal(exported.worlds.vulcan.contract130.claimed,true);
     // Verify preference and game save across reload.
     await page.reload();
@@ -221,6 +258,8 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.evaluate(()=>s.civic120.done.academy),true);
     assert.equal(await page.evaluate(()=>tradeRank130()),1);
     assert.equal(await page.evaluate(()=>s.worlds.vulcan.contract130.claimed),true);
+    assert.equal(await page.evaluate(()=>factionTrust140('meridian')),100);
+    assert.equal(await page.evaluate(()=>s.factions140.meridian.event.claimed),true);
     assert.deepEqual(errors,[],type.name()+' '+viewport.width+' browser errors');
     await context.close();
     console.log('PASS '+type.name()+' '+viewport.width+'px navigation, resource links, production, automation and reload');
