@@ -280,6 +280,28 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.match(await page.locator('#grand160Chronicle').innerText(),/Stellar Foundry/);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'grand legacy horizontal overflow');
     await page.evaluate(()=>{s.reputation130.rank=1;save()});
+
+    // Dynamic opportunities: real navigation, decisions, claims and persistent signature.
+    await page.evaluate(()=>{Object.assign(s.unlocked,{launch:true,sensors:true,fabrication:true,habitats:true});s.dynamic170=cleanDynamic170(null,s.t);s.dynamic170.next=s.t;dynamicStep170();s.strategic170=cleanStrategic170(null,s.t);s.strategic170.next=s.t;strategicStep170(0);s.r.fill(storage());s.reserves={};tab('colony');render(false)});
+    await page.locator('#opportunity170Colony').getByRole('button',{name:'View all opportunities',exact:true}).click();
+    assert(await page.locator('#dynamicEvents').isVisible());
+    await page.getByRole('button',{name:'Events & windows',exact:true}).click();
+    await page.getByRole('button',{name:'Activate one-hour window',exact:true}).click();
+    assert.equal(await page.evaluate(()=>s.strategic170.phase),'active');
+    await page.locator('#dynamic170Offer').getByRole('button',{name:'Authorize choice',exact:true}).first().click();
+    await page.evaluate(()=>{for(let j of Object.keys(dynamicEvents170[s.dynamic170.pending.id].choices[s.dynamic170.pending.choice].reward))s.r[j]=0;render(false)});
+    await page.locator('#dynamic170Offer').getByRole('button',{name:'Collect reward',exact:true}).click();
+    assert.equal(await page.evaluate(()=>s.dynamic170.resolved),1);
+    await page.getByRole('button',{name:'Challenges',exact:true}).click();
+    await page.locator('#challenge170-builder').getByRole('button',{name:'Accept challenge',exact:true}).click();
+    await page.evaluate(()=>{s.l[0]+=5;challengeStep170();s.r[2]=0;s.r[6]=0;render(false)});
+    await page.locator('#challenge170-builder').getByRole('button',{name:'Collect challenge reward',exact:true}).click();
+    await page.getByRole('button',{name:'Activity journal',exact:true}).click();
+    await page.locator('#journal170Panel summary').click();
+    assert.match(await page.locator('#journal170Panel').innerText(),/Civilization challenge reward collected/);
+    const signature170=await page.evaluate(()=>s.seed170);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'opportunities horizontal overflow');
+    await page.evaluate(()=>save());
     await page.evaluate(()=>tab('settings'));
     await page.getByRole('button',{name:'Export save',exact:true}).click();
     const exported=JSON.parse(await page.locator('#saveText').inputValue());
@@ -291,6 +313,9 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(exported.securityOperations150.corridor.claimed,true);
     assert.equal(exported.securityRank150,1);
     assert.equal(exported.grand160.active,'industry');
+    assert.equal(exported.seed170,signature170);
+    assert.equal(exported.dynamic170.resolved,1);
+    assert.equal(exported.challenges170.completed.builder,true);
     assert.equal(exported.grand160.projects.industry.stage,1);
     assert.equal(exported.worlds.vulcan.contract130.claimed,true);
     // Verify preference and game save across reload.
@@ -310,6 +335,9 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.evaluate(()=>securityFleetCount150()),2);
     assert.equal(await page.evaluate(()=>grandMultiplier160('industry')),1.08);
     assert.equal(await page.evaluate(()=>s.grand160.projects.industry.stage),1);
+    assert.equal(await page.evaluate(()=>s.seed170),signature170);
+    assert.equal(await page.evaluate(()=>s.dynamic170.resolved),1);
+    assert.equal(await page.evaluate(()=>s.challenges170.completed.builder),true);
     assert.deepEqual(errors,[],type.name()+' '+viewport.width+' browser errors');
     await context.close();
     console.log('PASS '+type.name()+' '+viewport.width+'px navigation, resource links, production, automation and reload');
