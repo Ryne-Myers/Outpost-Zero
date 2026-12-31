@@ -266,6 +266,20 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.evaluate(()=>securityRank150()),1);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'security horizontal overflow');
     await page.evaluate(()=>save());
+
+    // Galactic legacy: earned objective, specialization, construction, chronicle and reload.
+    await page.evaluate(()=>{for(let id of coreWorlds99){awardTrade130(id,'demand');awardTrade130(id,'contract');world94(id).earned=true} s.reputation130.rank=3;s.stellar.projects.dyson.stage=3;s.l[5]=100;s.r.fill(storage());s.reserves={};tab('milestones');render(false)});
+    await page.locator('#grand160ObjectiveLink').getByRole('button',{name:'Open galactic legacy',exact:true}).click();
+    assert(await page.locator('#grandLegacy').isVisible());
+    await page.locator('#grand160-industry').getByRole('button',{name:'Claim grand objective',exact:true}).click();
+    await page.locator("#grand160Specialization button[onclick=\"selectGrand160('industry')\"]").click();
+    assert.equal(await page.evaluate(()=>grandMultiplier160('industry')),1.08);
+    await page.locator('#grand160Project-industry').getByRole('button',{name:'Authorize grand project stage',exact:true}).click();
+    await page.evaluate(()=>{grandProjectStep160(600);render(false)});
+    assert.match(await page.locator('#grand160Project-industry').innerText(),/1 \/ 3 stages completed/);
+    assert.match(await page.locator('#grand160Chronicle').innerText(),/Stellar Foundry/);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'grand legacy horizontal overflow');
+    await page.evaluate(()=>{s.reputation130.rank=1;save()});
     await page.evaluate(()=>tab('settings'));
     await page.getByRole('button',{name:'Export save',exact:true}).click();
     const exported=JSON.parse(await page.locator('#saveText').inputValue());
@@ -276,6 +290,8 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(exported.factions140.meridian.event.claimed,true);
     assert.equal(exported.securityOperations150.corridor.claimed,true);
     assert.equal(exported.securityRank150,1);
+    assert.equal(exported.grand160.active,'industry');
+    assert.equal(exported.grand160.projects.industry.stage,1);
     assert.equal(exported.worlds.vulcan.contract130.claimed,true);
     // Verify preference and game save across reload.
     await page.reload();
@@ -292,6 +308,8 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.evaluate(()=>securityRank150()),1);
     assert.equal(await page.evaluate(()=>s.securityOperations150.corridor.claimed),true);
     assert.equal(await page.evaluate(()=>securityFleetCount150()),2);
+    assert.equal(await page.evaluate(()=>grandMultiplier160('industry')),1.08);
+    assert.equal(await page.evaluate(()=>s.grand160.projects.industry.stage),1);
     assert.deepEqual(errors,[],type.name()+' '+viewport.width+' browser errors');
     await context.close();
     console.log('PASS '+type.name()+' '+viewport.width+'px navigation, resource links, production, automation and reload');
