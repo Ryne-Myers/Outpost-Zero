@@ -31,6 +31,21 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('#sceneSelection97 button').filter({hasText:'Inspect upgrades'}).click();
     assert(await page.locator('#facility97-2').isVisible());
     await page.evaluate(()=>tab('colony'));
+
+    // v0.18 surface controls, resource icons and touch layout.
+    assert.match(await page.title(),/v0\.18\.0/);
+    assert(await page.locator('#telemetry180').isVisible());
+    assert(await page.locator('#resourceStrip .ozMaterialGlyph180').count()>0);
+    await page.locator('#surfaceHeader180').getByRole('button',{name:'Survey',exact:true}).click();
+    assert.equal(await page.locator('#surfaceHeader180 button[aria-pressed="true"]').innerText(),'Survey');
+    assert(await page.locator('#surfaceOverlay180 g').count()>0);
+    await page.locator('#surfaceHeader180').getByRole('button',{name:'Surface',exact:true}).click();
+    assert.equal(await page.locator('#surfaceOverlay180 g').count(),0);
+    await page.locator('#quick180').getByRole('button',{name:'Materials',exact:true}).click();
+    assert.equal(await page.locator('#pageLabel180').innerText(),'Resources');
+    await page.locator('#quick180').getByRole('button',{name:'Colony view',exact:true}).click();
+    assert(await page.locator('#surfaceHeader180').isVisible());
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'visual shell horizontal overflow');
     // Follow a real objective, then a material dependency back into production.
     await page.locator('#next95 button').last().click();
     await page.locator('#research').waitFor({state:'visible'});
@@ -85,12 +100,12 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('#galaxy99 [data-world-button99="aurelia"]').press('Enter');
     assert.equal(await page.evaluate(()=>selectedWorld99),'aurelia','Keyboard activation did not update selection state');
     await page.waitForFunction(()=>document.querySelector('#galaxySelection99').textContent.includes('Aurelia'));
-    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Traveling/s);
+    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Colony voyage/s);
     // Exercise direct SVG pointer activation separately.
     await page.locator('#galaxy99 [data-world99="origin"] > circle').last().click();
-    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Origin.*Colonized/s);
+    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Origin.*Home colony/s);
     await page.locator('#galaxy99 [data-world99="aurelia"] > circle').last().click();
-    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Traveling/s);
+    assert.match(await page.locator('#galaxy99 .costbox').innerText(),/Aurelia.*Colony voyage/s);
     await page.locator('#galaxy99 button').filter({hasText:'Open world details'}).click();
     assert(await page.locator('#world99-aurelia').isVisible());
     await page.evaluate(()=>{s.worlds.aurelia.travel=0;s.worlds.aurelia.level=3;render(false)});
@@ -302,6 +317,34 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     const signature170=await page.evaluate(()=>s.seed170);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'opportunities horizontal overflow');
     await page.evaluate(()=>save());
+
+    // v0.18 expanded visuals, traffic mode, faction branding and achievement archive.
+    await page.evaluate(()=>{tab('environment');render(false)});
+    assert(await page.locator('#climate180 svg').isVisible());
+    assert.match(await page.locator('#climate180').innerText(),/Planetary observation/i);
+    await page.evaluate(()=>{tab('planets');render(false)});
+    await page.locator('#galaxy99').getByRole('button',{name:'Traffic',exact:true}).click();
+    assert.equal(await page.evaluate(()=>starMode180),'traffic');
+    await page.locator('#galaxy99 [data-world-button99="vulcan"]').click();
+    assert.match(await page.locator('#galaxySelection99').innerText(),/Meridian Compact/);
+    await page.locator('#galaxySelection99').getByRole('button',{name:'Review diplomacy'}).click();
+    assert(await page.locator('#faction140-meridian .factionEmblem180').isVisible());
+    assert.equal(await page.locator('#faction140-meridian .factionTrack180 .reached').count(),5);
+    await page.evaluate(()=>{tab('discoveries');render(false)});
+    assert(await page.locator('#codex .awardRow180').count()>0);
+    await page.locator('#codex .awardFilters180').getByRole('button',{name:'Diplomacy',exact:true}).click();
+    assert(await page.locator('#codex .awardRow180').count()>0);
+    assert(await page.locator('#codex .awardRow180 small').evaluateAll(nodes=>nodes.every(n=>n.textContent==='Diplomacy')));
+    await page.locator('#codex .awardFilters180').getByRole('button',{name:'All',exact:true}).click();
+    await page.evaluate(()=>{s.discoveries.push('Visual validation: unique recovered transmission');render(false)});
+    assert.match(await page.locator('#achievementNotice180').innerText(),/Visual validation: unique recovered transmission/);
+    await page.locator('#achievementNotice180 button[aria-label="Dismiss achievement"]').click();
+    assert.equal(await page.locator('#achievementNotice180 .awardToast180').count(),0);
+    await page.evaluate(()=>{tab('colony');render(false)});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert(await page.locator('#buildings .ozMotion180').evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n).animationName==='none')));
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'visual update horizontal overflow');
     await page.evaluate(()=>tab('settings'));
     await page.getByRole('button',{name:'Export save',exact:true}).click();
     const exported=JSON.parse(await page.locator('#saveText').inputValue());
