@@ -33,8 +33,10 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.evaluate(()=>tab('colony'));
 
     // v0.18 surface controls, resource icons and touch layout.
-    assert.match(await page.title(),/v0\.18\.0/);
+    assert.match(await page.title(),/v0\.19\.0/);
     assert(await page.locator('#telemetry180').isVisible());
+    assert(await page.locator('#early190').isVisible());
+    assert.match(await page.locator('#early190').innerText(),/FLIGHT PLAN/i);
     assert(await page.locator('#resourceStrip .ozMaterialGlyph180').count()>0);
     await page.locator('#surfaceHeader180').getByRole('button',{name:'Survey',exact:true}).click();
     assert.equal(await page.locator('#surfaceHeader180 button[aria-pressed="true"]').innerText(),'Survey');
@@ -70,7 +72,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('#tips96 button').filter({hasText:'Dismiss tip'}).click();
     assert(await page.evaluate(()=>dismissedTips96.manufacturing));
     await page.evaluate(()=>skillView('detail',2));
-    assert.match(await page.locator('#xpGuide96').innerText(),/0.12 discipline XP/);
+    assert.match(await page.locator('#xpGuide96').innerText(),/0.24 discipline XP/);
     await page.evaluate(()=>materialSource(9));
     await page.locator('#material95 summary').filter({hasText:'Production dependency tree'}).click();
     assert(await page.locator('#material95 .chain96').count()>1);
