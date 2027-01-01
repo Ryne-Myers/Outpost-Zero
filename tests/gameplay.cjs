@@ -211,12 +211,12 @@ test('automatic trade respects fuel authorization, destination demand, incoming 
   assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
   e.run("delete s.worlds.eden");
   assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"));assert(Math.abs(e.state().worlds.vulcan.cargo.qty-300)<1e-7,'Cargo quantity within floating-point tolerance');
-  assert.equal(e.state().r[10],950);assert.equal(e.state().worldOrders94.vulcan.fuelSpent,50);
+  assert.equal(e.state().r[10],955);assert.equal(e.state().worldOrders94.vulcan.fuelSpent,45);
   const saved=e.state();assert.deepEqual(engine(saved).state().worldOrders94,saved.worldOrders94);
   e.run("s.worlds.vulcan.cargo=null;s.r[2]=0");
   assert.equal(e.run("worldDispatch('vulcan',s.worlds.vulcan,true)"),false);
   assert(e.run("briefing94Signals().some(x=>x.page==='planets')"));
-  assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,false)"));assert.equal(e.state().worldOrders94.vulcan.fuelSpent,50);
+  assert(e.run("worldDispatch('vulcan',s.worlds.vulcan,false)"));assert.equal(e.state().worldOrders94.vulcan.fuelSpent,45);
 });
 test('older planetary saves retain assets but require new shipping authorization',()=>{
   const e=engine();matureWorld(e);e.run("s.worlds.vulcan.auto=true;s.worlds.vulcan.route=true;s.worlds.vulcan.cargo={out:2,qty:200,left:120}");
@@ -339,8 +339,8 @@ test('frontier adaptation and infrastructure consume unreserved materials and pe
  assert.equal(e.run("adaptationRank99(s.worlds.aurelia)"),3);
  e.run("installInfra99('aurelia','port');installInfra99('aurelia','depot');installInfra99('aurelia','relay')");
  assert.equal(e.run("cargoCapacity99(s.worlds.aurelia)"),1750);
- assert.equal(e.run("cargoTime99('aurelia',s.worlds.aurelia)"),252);
- assert.equal(e.run("cargoFuel99('aurelia',s.worlds.aurelia)"),54);
+ assert.equal(e.run("cargoTime99('aurelia',s.worlds.aurelia)"),227);
+ assert.equal(e.run("cargoFuel99('aurelia',s.worlds.aurelia)"),49);
  assert.deepEqual(engine(e.state()).state().worlds.aurelia.infra99,{port:1,depot:1,relay:1});invariants(e);
 });
 test('frontier freight respects fuel budget and Origin storage and preserves in-transit cargo',()=>{
@@ -348,7 +348,7 @@ test('frontier freight respects fuel budget and Origin storage and preserves in-
  e.run("s.unlocked.frontier99=true;s.unlocked.trade99=true;s.worlds.aurelia={...s.worlds.vulcan,stock:1000,infra99:{port:1}};s.r[16]=0;s.r[10]=1000;worldAction('aurelia','route');setWorld94('aurelia','fuelBudget',54);s.reserves[10]=1000");
  assert(!e.run("worldDispatch('aurelia',s.worlds.aurelia,true)"));
  e.run("s.reserves[10]=0");assert(e.run("worldDispatch('aurelia',s.worlds.aurelia,true)"));
- assert.equal(e.state().worldOrders94.aurelia.fuelSpent,54);assert.equal(e.state().r[10],946);
+ assert.equal(e.state().worldOrders94.aurelia.fuelSpent,49);assert.equal(e.state().r[10],951);
  e.run("s.r[16]=storage();networkStep(280,1,Array(18).fill(0))");assert(e.state().worlds.aurelia.cargo);
  e.run("s.r[16]=0;networkStep(1,1,Array(18).fill(0))");assert.equal(e.state().worlds.aurelia.cargo,null);
  assert(!e.run("worldDispatch('aurelia',s.worlds.aurelia,true)"));invariants(e);
@@ -588,6 +588,14 @@ test('visual climate and colony summary reflect live state without changing reso
 test('facility visual conditions distinguish paused, blocked, storage and construction',()=>{let e=engine();assert.equal(e.run('facilityCondition180(0).key'),'working');e.run('s.paused[0]=true');assert.equal(e.run('facilityCondition180(0).key'),'idle');e.run('s.paused[0]=false;s.r[0]=storage();s.r[1]=storage()');assert.equal(e.run('facilityCondition180(0).key'),'standby');e.run('s.unlocked.automation=true;s.queue={i:6,left:100};s.paused[3]=true');assert.equal(e.run('facilityCondition180(6).key'),'blocked');assert.equal(e.run('facilityCondition180(3).key'),'blocked');assert(e.run('visual90Buildings().includes("data-operation180")'));invariants(e)});
 test('star map shows real freight and voyages, and faction identities remain undiscovered until located',()=>{let e=opportunityFixture170();e.run("s.worlds.vulcan.cargo={qty:100,out:2,left:60};s.worlds.eden.travel=120");let routes=e.run('JSON.stringify(starRoutes180())');assert(JSON.parse(routes).some(x=>x.source==='vulcan'&&x.dest==='origin'&&x.routeType==='freight'));assert(JSON.parse(routes).some(x=>x.dest==='eden'&&x.routeType==='voyage'));e.run("s.factions140=cleanFactions140(null)");assert.equal(e.run("factionVisualState180('meridian').discovered"),false);assert(!e.run("factionHeader180('meridian').includes('Meridian Compact')"));assert(!e.run("factionMapMarker180(galaxyState99().find(x=>x.id==='vulcan'))"));assert(e.run("discoverFaction140('meridian')"));assert(e.run("factionHeader180('meridian').includes('Meridian Compact')"));assert(e.run("factionMapMarker180(galaxyState99().find(x=>x.id==='vulcan')).includes('Meridian Compact')"));invariants(e)});
 test('discovery archive filters and escapes records without changing achievement ledger',()=>{let e=engine();e.run("s.discoveries=['Civilization milestone: First settler arrived.','Diplomatic agreement signed: Test.','<script>unsafe</script>'];discoveryFilter180='diplomacy'");let before=e.state();let html=e.run('discoveryArchive180()');assert(html.includes('Diplomatic agreement signed'));assert(!html.includes('First settler arrived'));e.run("discoveryFilter180='all'");assert(e.run('discoveryArchive180().includes("&lt;script&gt;")'));assert.equal(e.run('awardSnapshot180().discoveries.size'),3);assert.deepEqual(e.state().discoveries,before.discoveries);invariants(e)});
+
+
+test('v0.19 flight plan and price curves retain initial gates and improve later affordability',()=>{let e=engine();assert(e.run('earlyPanel190().includes("FLIGHT PLAN")'));assert.equal(e.run('researchPrice190(120)'),120);assert.equal(e.run('researchPrice190(1800)'),1530);assert.equal(e.run('researchPrice190(300000)'),210000);assert.equal(e.run('facilityPriceScale190(0,1)'),1);assert(e.run('facilityPriceScale190(0,60)<1.08**59*(1+.045*52**1.35)'));assert(e.run('worldPriceScale190(30)<1.24**29'));invariants(e)});
+test('v0.19 manufacturing XP requires successful work and respects pause',()=>{let e=engine();assert.equal(e.run('disciplineXP190(2)'),.24);assert.equal(e.run('industrialExperience190("electronics",2)'),8);let before=e.state();e.run('elapsedStep(10)');assert(e.state().xp[2]>before.xp[2]);e.run('s.paused[2]=true');let xp=e.state().xp[2];e.run('elapsedStep(10)');assert.equal(e.state().xp[2],xp);invariants(e)});
+test('v0.19 construction orders stop at technology cap without spending',()=>{let e=engine();e.run('s.unlocked.automation=true;command94().tier=1;s.l[0]=20;command94().build=0;command94().level=30;s.auto=true');let before=e.state();e.run('build94Step()');assert(!e.state().auto);assert.deepEqual(e.state().r,before.r);assert(e.state().command94.log.some(x=>x.msg.includes('research level cap')));invariants(e)});
+test('v0.19 fair opportunity rotation reaches every eligible event and persists',()=>{let e=opportunityFixture170();e.run("s.mandate170.id='industrial'");let seen=new Set(),last='';for(let i=0;i<20;i++){e.run('s.t=dynamicState170().next;dynamicStep170()');let p=e.state().dynamic170.pending;assert(p);assert.notEqual(p.id,last);seen.add(p.id);last=p.id;e.run('declineDynamic170()')}assert.equal(seen.size,e.run('dynamicEligible170().length'));assert.deepEqual(engine(e.state()).state().dynamic170.rotation,e.state().dynamic170.rotation);invariants(e)});
+test('v0.19 planetary rewards preserve minimum and reward deeper development',()=>{let e=engine();assert.equal(e.run('legacyReward({level:10})'),3);assert.equal(e.run('legacyReward({level:20})'),6);assert.equal(e.run('legacyReward({level:30})'),9);invariants(e)});
+test('v0.19 save recovery falls back to last valid core snapshot',()=>{let e=engine();e.run("s.r[0]=123;save();recoveryCopy190(true);localStorage.setItem(key,'{broken')");assert.equal(e.run('readSave190().r[0]'),123);assert(!e.run('validSave190({r:[-1],l:[1,1,1,1,1,1,0]})'));assert.equal(e.run('parseSave190("invalid")'),null);invariants(e)});
 
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
