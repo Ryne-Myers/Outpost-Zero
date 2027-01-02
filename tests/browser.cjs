@@ -124,8 +124,8 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.locator('#visibility95 small').innerText(),disciplineNotice);
     // Contextual lessons are optional and persist across reload.
     await page.evaluate(()=>tab('industry'));
-    assert.match(await page.locator('#tips96 h3').innerText(),/Manufacturing earns/);
     await page.evaluate(()=>document.querySelector('#help210').open=true);
+    assert.match(await page.locator('#tips96 h3').innerText(),/Manufacturing earns/);
     await page.locator('#tips96 button').filter({hasText:'Dismiss tip'}).click();
     assert(await page.evaluate(()=>dismissedTips96.manufacturing));
     await page.evaluate(()=>skillView('detail',2));
