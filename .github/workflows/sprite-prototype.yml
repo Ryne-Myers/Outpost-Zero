@@ -1,0 +1,59 @@
+name: Sprite prototype
+on:
+  push:
+    branches: ['release/v0.23.0']
+    paths: ['tools/render_sprites.py', '.github/workflows/sprite-prototype.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender
+          blender --version
+      - name: Acquire approved CC0 models and render sample
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --filter=blob:none --no-checkout https://github.com/agentkaerf/FreeModels.git "$RUNNER_TEMP/models"
+          cd "$RUNNER_TEMP/models"
+          git rev-parse HEAD
+          git ls-tree -r --name-only HEAD > "$RUNNER_TEMP/model-list.txt"
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p sprite-preview
+          python - <<'PY'
+          import os, re, subprocess, pathlib, json
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'models'
+          paths=(root.parent/'model-list.txt').read_text().splitlines()
+          allowed=[p for p in paths if re.search(r'ultimate[ _-]*space[ _-]*kit|modular[ _-]*sci[ _-]*fi[ _-]*mega[ _-]*kit',p,re.I) and p.lower().endswith(('.gltf','.glb'))]
+          if not allowed:
+              raise SystemExit('No approved pack model paths found; inspect source listing')
+          print('Approved candidate paths:', *allowed[:100], sep='\n')
+          patterns=['solar','drill|mine','base|habitat','rover|vehicle','tank|generator','rock','wall|module']
+          chosen=[]
+          for pattern in patterns:
+              match=next((p for p in allowed if p not in chosen and re.search(pattern,pathlib.Path(p).stem,re.I)),None)
+              if match: chosen.append(match)
+          if not chosen: raise SystemExit('No suitable sample models')
+          # Checkout only the selected pack directories including texture and binary dependencies.
+          dirs=sorted({str(pathlib.PurePosixPath(p).parent) for p in chosen})
+          subprocess.run(['git','-C',str(root),'checkout','HEAD','--',*dirs],check=True)
+          manifest=[]
+          for i,p in enumerate(chosen):
+              dst=pathlib.Path('sprite-preview')/f'{i:02d}-{pathlib.Path(p).stem}.png'
+              subprocess.run(['blender','-b','-t','2','--python-exit-code','1','-P','tools/render_sprites.py','--',str(root/p),str(dst)],check=True)
+              if not dst.is_file(): raise RuntimeError(f'Missing render {dst}')
+              manifest.append(dict(sprite=dst.name,source_path=p,source_repository='https://github.com/agentkaerf/FreeModels',source_commit=subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip(),creator='Quaternius',license='CC0-1.0'))
+          pathlib.Path('sprite-preview/manifest.json').write_text(json.dumps(manifest,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cc0-sprite-preview
+          path: sprite-preview/
+          if-no-files-found: error
