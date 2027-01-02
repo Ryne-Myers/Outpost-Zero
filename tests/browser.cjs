@@ -79,7 +79,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('.inventorySlot200').first().click();
     assert(await page.locator('#material95 h3').isVisible());
     await page.evaluate(()=>tab('industry'));
-    await page.locator('#network210 summary').click();
+    await page.locator('#network210 > summary').click();
     await page.getByLabel('Trace material',{exact:true}).selectOption('2');
     assert(await page.locator('#flow200 .flowGraph200 svg').isVisible());
     await page.evaluate(()=>{let el=document.querySelector('#flow200 .flowGraph200');el.scrollLeft=30;let x=el.scrollLeft;s.r[0]+=1;renderFlow200();if(document.querySelector('#flow200 .flowGraph200').scrollLeft!==x)throw Error('Graph scroll lost')});
