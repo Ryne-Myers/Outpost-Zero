@@ -33,8 +33,24 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.locator('#facility97-2').isVisible());
     await page.evaluate(()=>tab('colony'));
 
+    // v0.22 visual settings and living equipment.
+    assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
+    assert(await page.locator('#buildings .equipment220').count()>0);
+    await page.evaluate(()=>{elapsedStep(1);renderScene97()});
+    assert.equal(await page.locator('#buildings [data-facility97="0"]').getAttribute('data-work220'),'active');
+    assert(await page.locator('#cargoTraffic220 [data-cargo220]').count()>0);
+    await page.evaluate(()=>{s.paused[0]=true;renderScene97()});
+    assert.equal(await page.locator('#buildings [data-facility97="0"]').getAttribute('data-work220'),'rest');
+    await page.evaluate(()=>{s.paused[0]=false;renderScene97()});
+    await page.getByRole('button',{name:'Visual quality settings'}).click();
+    await page.locator('#visualSettings220').getByRole('button',{name:'Static',exact:true}).click();
+    assert.equal(await page.evaluate(()=>effectiveVisual220()),'static');
+    await page.evaluate(()=>tab('colony'));
+    assert(await page.locator('#buildings .equipmentMotion220').evaluateAll(nodes=>nodes.length>0&&nodes.every(n=>getComputedStyle(n).animationName==='none')));
+    await page.evaluate(()=>setVisualQuality220('auto'));
+    assert(await page.locator('#planetLandscape220 [data-landscape220]').count()>0);
     // v0.18 surface controls, resource icons and touch layout.
-    assert.match(await page.title(),/v0\.21\.0/);
+    assert.match(await page.title(),/v0\.22\.0/);
     assert(!(await page.locator('#telemetry180').isVisible()));
     await page.locator('#telemetryDrawer210 summary').click();
     assert(await page.locator('#telemetry180').isVisible());
@@ -407,7 +423,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.locator('#achievementNotice180 .awardToast180').count(),0);
     await page.evaluate(()=>{tab('colony');render(false)});
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert(await page.locator('#buildings .ozMotion180').evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n).animationName==='none')));
+    assert(await page.locator('#buildings .equipmentMotion220').evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n).animationName==='none')));
     await page.emulateMedia({reducedMotion:'no-preference'});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'visual update horizontal overflow');
     await page.evaluate(()=>tab('settings'));
