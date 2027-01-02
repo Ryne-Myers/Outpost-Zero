@@ -148,6 +148,26 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.evaluate(()=>placements231.get(5)==='east-4'));
     await page.evaluate(()=>{returnFacility231(5);delete s.unlocked.fabrication;save();renderScene97()});
 
+    // Immersive mode preserves the standard interface and live colony state.
+    await page.getByRole('button',{name:'Immersive view',exact:true}).click();
+    assert(await page.locator('body').evaluate(e=>e.classList.contains('worldView233')));
+    assert(await page.locator('#worldResources233 button').count()===6);
+    assert(await page.locator('#worldResources233 button').first().isVisible());
+    assert(await page.locator('.worldActions233').isVisible());
+    assert(!(await page.locator('.cameraControls230').isVisible()));
+    const immersiveRect=await camera.boundingBox();
+    assert(immersiveRect.height>=viewport.height*.9);
+    await page.getByRole('button',{name:'World zoom in',exact:true}).click();
+    assert((await box())[2]<1200);
+    await page.locator('.worldActions233').getByRole('button',{name:'Buildings',exact:true}).click();
+    assert(await page.locator('.worldPanel233').isVisible());
+    assert(await page.locator('.worldPanel233 [data-locate232="2"]').isVisible());
+    await page.keyboard.press('Escape');
+    assert(!(await page.locator('.worldPanel233').isVisible()));
+    await page.getByRole('button',{name:'Exit view',exact:true}).click();
+    assert(!(await page.locator('body').evaluate(e=>e.classList.contains('worldView233'))));
+    assert.deepEqual(await box(),[0,0,600,310]);
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
