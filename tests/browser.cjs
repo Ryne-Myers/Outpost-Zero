@@ -42,7 +42,9 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert((await box())[2]<600);
     await page.evaluate(()=>renderScene97());
     assert((await box())[2]<600,'render reset camera');
+    await camera.scrollIntoViewIfNeeded();
     const before=await box(),rect=await camera.boundingBox();
+    assert(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('svg[data-camera230]')!==null,{x:rect.x+rect.width*.5,y:rect.y+rect.height*.5}),'camera drag target obscured');
     await page.mouse.move(rect.x+rect.width*.5,rect.y+rect.height*.5);
     await page.mouse.down();
     await page.mouse.move(rect.x+rect.width*.35,rect.y+rect.height*.5,{steps:5});
@@ -83,6 +85,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.deepEqual(await box(),[0,0,1200,620]);
     assert(await page.getByRole('button',{name:'Zoom out',exact:true}).isDisabled());
     await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    await camera.scrollIntoViewIfNeeded();
     const worldRect=await camera.boundingBox();
     for(let i=0;i<2;i++){
       await page.mouse.move(worldRect.x+worldRect.width*.85,worldRect.y+worldRect.height*.45);
