@@ -35,11 +35,11 @@ jobs:
           allowed=[p for p in paths if re.search(r'ultimate[ _-]*space[ _-]*kit|modular[ _-]*sci[ _-]*fi[ _-]*mega[ _-]*kit',p,re.I) and p.lower().endswith(('.gltf','.glb'))]
           if not allowed:
               raise SystemExit('No approved pack model paths found; inspect source listing')
-          print('Approved candidate paths:', *allowed[:100], sep='\n')
-          patterns=['solar','drill|mine','base|habitat','rover|vehicle','tank|generator','rock','wall|module']
+          print('Approved candidate paths:', *allowed, sep='\n')
+          patterns=['solar','drill|mine','base_large','base_small','base|habitat','rover_1','rover_2','rocket|ship','satellite|antenna','tank|generator','rock_1','rock_2','tree|plant','prop_crate','prop_computer','column_pipes','platform_metal','wall']
           chosen=[]
           for pattern in patterns:
-              match=next((p for p in allowed if p not in chosen and re.search(pattern,pathlib.Path(p).stem,re.I)),None)
+              match=next((p for p in sorted(allowed,key=lambda p: (not bool(re.search(r'ultimate[ _-]*space',p,re.I)),p)) if p not in chosen and re.search(pattern,pathlib.Path(p).stem,re.I)),None)
               if match: chosen.append(match)
           if not chosen: raise SystemExit('No suitable sample models')
           # Checkout only the selected pack directories including texture and binary dependencies.
