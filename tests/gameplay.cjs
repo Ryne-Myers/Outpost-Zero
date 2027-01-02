@@ -627,7 +627,7 @@ test('v0.22 equipment observes work, pauses and discards stale samples',()=>{
  e.run('elapsedStep(20)');assert.equal(e.run('facilityWork220'),null);invariants(e);
 });
 test('v0.22 visual work sampling does not change simulation results',()=>{
- const a=engine(),b=engine();a.run('elapsedStep(1)');b.run('facilityElapsed220Base(1)');
+ const a=engine(),b=engine();a.run('s.last=1000;s.seed170=12345');b.run('s.last=1000;s.seed170=12345');a.run('elapsedStep(1)');b.run('facilityElapsed220Base(1)');
  assert.deepEqual(a.state(),b.state());invariants(a);
 });
 test('v0.22 cargo follows built roads, excludes power and stops when work stops',()=>{
