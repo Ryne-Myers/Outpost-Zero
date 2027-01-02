@@ -95,6 +95,21 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.getByRole('button',{name:'Reset view',exact:true}).click();
     assert.deepEqual(await box(),[0,0,600,310]);
 
+    // Expansion plot inspection, keyboard activation and research requirements.
+    await page.getByRole('button',{name:'Industrial frontier · Locked',exact:true}).click();
+    assert.equal(await page.locator('[data-plot230]').count(),12);
+    const plot=page.locator('[data-plot230="east-2"]');
+    await plot.press('Enter');
+    assert.equal(await plot.getAttribute('aria-pressed'),'true');
+    assert.match(await page.locator('#plotInspector230').innerText(),/Plot 2/);
+    assert.match(await page.locator('#plotInspector230').innerText(),/Precision fabrication/);
+    await page.getByRole('button',{name:'Close plot details',exact:true}).click();
+    assert(!(await page.locator('#plotInspector230').isVisible()));
+    assert.equal(await plot.getAttribute('aria-pressed'),'false');
+    assert(await page.evaluate(()=>plotModel230('east-2',{fabrication:true}).status==='reserved'));
+    assert(await page.evaluate(()=>plotModel230('east-7')===null));
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
