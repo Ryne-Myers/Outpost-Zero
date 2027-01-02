@@ -33,6 +33,172 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.locator('#facility97-2').isVisible());
     await page.evaluate(()=>tab('colony'));
 
+    // Camera controls and gesture isolation.
+    const camera=page.locator('.colonyScene svg[data-camera230]');
+    assert.equal(await camera.count(),1);
+    const box=()=>camera.getAttribute('viewBox').then(v=>v.split(' ').map(Number));
+    assert.deepEqual(await box(),[0,0,600,310]);
+    await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+    assert((await box())[2]<600);
+    await page.evaluate(()=>renderScene97());
+    assert((await box())[2]<600,'render reset camera');
+    await camera.scrollIntoViewIfNeeded();
+    const before=await box(),rect=await camera.boundingBox();
+    assert(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('svg[data-camera230]')!==null,{x:rect.x+rect.width*.5,y:rect.y+rect.height*.5}),'camera drag target obscured');
+    await page.mouse.move(rect.x+rect.width*.5,rect.y+rect.height*.5);
+    await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.35,rect.y+rect.height*.5,{steps:5});
+    await page.mouse.up();
+    assert((await box())[0]>before[0],'drag did not pan');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,600,310]);
+    assert(!(await page.getByRole('button',{name:'Zoom out',exact:true}).isDisabled()));
+    assert(await page.evaluate(()=>cameraBounds230(-50,999,9).zoom===3&&cameraBounds230(-50,999,9).x===0));
+    await page.locator('#buildings [data-facility97="2"]').click();
+    assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry/);
+    await page.keyboard.press('Escape');
+
+    // Facility locator follows the actual unlocked facility list.
+    const directory=page.locator('.cameraDirectory230');
+    await directory.locator('summary').click();
+    const cards=directory.locator('[data-locate232]');
+    assert.equal(await cards.count(),6);
+    assert.equal(await cards.locator('svg').count(),6);
+    await directory.locator('[data-locate232="2"]').click();
+    assert((await box())[2]<600,'locator did not zoom');
+    assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry/);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,600,310]);
+
+    // Expansion sectors derive access from research without modifying save schema.
+    assert.equal(await page.locator('#expansionLayer230 [data-sector230]').count(),2);
+    assert.equal(await page.locator('[data-sector230="east"]').getAttribute('data-open230'),'false');
+    await page.getByRole('button',{name:'Industrial frontier · Locked',exact:true}).click();
+    assert.deepEqual(await box(),[600,0,600,310]);
+    await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+    assert((await box())[0]>=0,'camera escaped world');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,600,310]);
+    assert(await page.evaluate(()=>expansionModel230({fabrication:true,habitats:false}).map(d=>d.open).join(',')==='true,false'));
+    assert(await page.evaluate(()=>expansionModel230({fabrication:true,habitats:true}).every(d=>d.open)));
+    assert.equal(await page.locator('.sectorNav230 [data-sector="origin"]').getAttribute('aria-pressed'),'true');
+    await page.getByRole('button',{name:'World overview',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,1200,620]);
+    assert(await page.getByRole('button',{name:'Zoom out',exact:true}).isDisabled());
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    await camera.scrollIntoViewIfNeeded();
+    const worldRect=await camera.boundingBox();
+    for(let i=0;i<2;i++){
+      await page.mouse.move(worldRect.x+worldRect.width*.85,worldRect.y+worldRect.height*.45);
+      await page.mouse.down();
+      await page.mouse.move(worldRect.x+worldRect.width*.15,worldRect.y+worldRect.height*.45,{steps:8});
+      await page.mouse.up();
+    }
+    assert((await box())[0]>=590,'camera did not cross into adjacent sector');
+    assert.equal(await camera.getAttribute('data-sector230'),'east');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,600,310]);
+
+    // Expansion plot inspection, keyboard activation and research requirements.
+    await page.getByRole('button',{name:'Industrial frontier · Locked',exact:true}).click();
+    assert.equal(await page.locator('[data-plot230]').count(),12);
+    const plot=page.locator('[data-plot230="east-2"]');
+    await plot.press('Enter');
+    assert.equal(await plot.getAttribute('aria-pressed'),'true');
+    assert.match(await page.locator('#plotInspector230').innerText(),/Plot 2/);
+    assert.match(await page.locator('#plotInspector230').innerText(),/Precision fabrication/);
+    await page.getByRole('button',{name:'Close plot details',exact:true}).click();
+    assert(!(await page.locator('#plotInspector230').isVisible()));
+    assert.equal(await plot.getAttribute('aria-pressed'),'false');
+    assert(await page.evaluate(()=>plotModel230('east-2',{fabrication:true}).status==='reserved'));
+    assert(await page.evaluate(()=>plotModel230('east-7')===null));
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+
+    // Existing facilities can be relocated, not duplicated; restore synthetic research afterward.
+    assert(await page.evaluate(()=>!eligiblePlacement231(2,'east-2')));
+    const layout=await page.evaluate(()=>{const old=s.unlocked.fabrication,levels=s.l.slice();s.unlocked.fabrication=true;const moved=placeFacility231(2,'east-2'),blocked=!placeFacility231(0,'east-2'),residential=!placeFacility231(0,'south-1'),position=positions97[2].slice(),count=placements231.size;return {old,levels,moved,blocked,residential,position,count}});
+    assert(layout.moved&&layout.blocked&&layout.residential);
+    assert.deepEqual(layout.position,[900,105]);
+    assert.equal(layout.count,1);
+    assert.equal(await page.locator('[data-plot230="east-2"]').getAttribute('data-occupied231'),'true');
+    assert.equal(await page.locator('#buildings [data-facility97="2"]').count(),1);
+    assert.deepEqual(await page.evaluate(()=>s.l.slice()),layout.levels);
+    await directory.locator('[data-locate232="2"]').click();
+    assert.equal(await camera.getAttribute('data-sector230'),'east');
+    await page.keyboard.press('Escape');
+    await page.evaluate(old=>{returnFacility231(2);if(old===undefined)delete s.unlocked.fabrication;else s.unlocked.fabrication=old;renderScene97()},layout.old);
+    assert.equal(await page.locator('[data-plot230="east-2"]').getAttribute('data-occupied231'),'false');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+
+    // Persistent layouts and multi-cell footprints.
+    const footprintCheck=await page.evaluate(()=>{const state={l:[1,1,1,1,1,1,1],unlocked:{fabrication:true},layout231:{0:'east-2',3:'east-1',5:'east-4',6:'east-6'}};return {clean:cleanLayout231(state),edge:footprint231(5,'east-3'),wide:footprint231(5,'east-4'),legacy:cleanLayout231({l:state.l,unlocked:state.unlocked}),locked:cleanLayout231({...state,unlocked:{}})}});
+    assert.deepEqual(footprintCheck.clean,{'0':'east-2','5':'east-4','6':'east-6'});
+    assert.deepEqual(footprintCheck.edge,[]);
+    assert.deepEqual(footprintCheck.wide,['east-4','east-5']);
+    assert.deepEqual(footprintCheck.legacy,{});
+    assert.deepEqual(footprintCheck.locked,{});
+    await page.evaluate(()=>{s.unlocked.fabrication=true;placeFacility231(5,'east-4')});
+    assert.equal(await page.locator('[data-plot230="east-4"]').getAttribute('data-occupied231'),'true');
+    assert.equal(await page.locator('[data-plot230="east-5"]').getAttribute('data-occupied231'),'true');
+    assert(await page.evaluate(()=>!eligiblePlacement231(0,'east-5')));
+    await page.reload();
+    await page.locator('#colonyHud210').waitFor();
+    assert.equal(await page.locator('[data-plot230="east-5"]').getAttribute('data-occupied231'),'true');
+    assert(await page.evaluate(()=>placements231.get(5)==='east-4'));
+    await page.evaluate(()=>{returnFacility231(5);delete s.unlocked.fabrication;save();renderScene97()});
+
+    // Immersive mode preserves the standard interface and live colony state.
+    await page.getByRole('button',{name:'Immersive view',exact:true}).click();
+    assert(await page.locator('body').evaluate(e=>e.classList.contains('worldView233')));
+    assert(await page.locator('#worldResources233 button').count()===6);
+    assert(await page.locator('#worldResources233 button').first().isVisible());
+    assert(await page.locator('.worldActions233').isVisible());
+    assert.equal(await page.locator('.worldActions233 button svg').count(),5);
+    assert(await page.getByRole('button',{name:'Return to Origin',exact:true}).isVisible());
+    await page.getByRole('button',{name:'Return to Origin',exact:true}).click();
+    assert.equal(await camera.getAttribute('data-sector230'),'origin');
+    assert.equal(await page.locator('.worldActions233 [data-world-action238="build"]').getAttribute('aria-expanded'),'false');
+    assert(!(await page.locator('.cameraControls230').isVisible()));
+    const immersiveRect=await camera.boundingBox();
+    assert(immersiveRect.height>=viewport.height*.9);
+    const portraitCamera=await page.evaluate(()=>{const c=cameraBounds230(100,50,1,390/844),z=cameraZoom230(c,2,c.x+c.w/2,c.y+c.h/2);return {ratio:c.w/c.h,center:Math.abs((c.x+c.w/2)-(z.x+z.w/2))<.001,bounds:cameraBounds230(9999,9999,1,390/844)}});
+    assert(Math.abs(portraitCamera.ratio-390/844)<.001&&portraitCamera.center);
+    assert(portraitCamera.bounds.x+portraitCamera.bounds.w<=1200.001&&portraitCamera.bounds.y+portraitCamera.bounds.h<=620.001);
+    const adaptiveBox=await box();
+    assert(Math.abs(adaptiveBox[2]/adaptiveBox[3]-immersiveRect.width/immersiveRect.height)<.01);
+    await page.locator('.worldActions233').getByRole('button',{name:'Map',exact:true}).click();
+    assert.deepEqual((await box()).map(Math.round),[0,0,1200,620]);
+    await page.getByRole('button',{name:'World zoom in',exact:true}).click();
+    assert((await box())[2]<1200);
+    await page.locator('.worldActions233').getByRole('button',{name:'Buildings',exact:true}).click();
+    assert(await page.locator('.worldPanel233').isVisible());
+    assert.equal(await page.locator('.worldActions233 [data-world-action238="build"]').getAttribute('aria-expanded'),'true');
+    assert(await page.locator('.worldPanel233 [data-locate232="2"]').isVisible());
+    await page.keyboard.press('Escape');
+    assert(!(await page.locator('.worldPanel233').isVisible()));
+    await page.getByRole('button',{name:'Exit view',exact:true}).click();
+    assert(!(await page.locator('body').evaluate(e=>e.classList.contains('worldView233'))));
+    assert.deepEqual(await box(),[0,0,600,310]);
+
+    // Deterministic environmental art respects visual quality and terraforming.
+    assert.equal(await page.locator('#terrainDetail234 [data-terrain234="origin"]').count(),1);
+    assert.equal(await page.locator('#expansionLayer230 [data-terrain234]').count(),3);
+    const terrain=await page.evaluate(()=>{const low=terrainDetail234('east',0,'static'),high=terrainDetail234('east',0,'full'),green=terrainDetail234('east',8,'static');return {stable:low===terrainDetail234('east',0,'static'),detail:high.length>low.length,vegetation:green.length>low.length,unique:low!==terrainDetail234('south',0,'static')}});
+    assert(terrain.stable&&terrain.detail&&terrain.vegetation&&terrain.unique);
+
+    // Facility detail remains distinct, tier-aware and bounded by graphics quality.
+    const facilityDetails=await page.evaluate(()=>({unique:new Set(Array.from({length:7},(_,i)=>facilityDetail235(i,1,'balanced'))).size===7,tier:facilityDetail235(2,5,'balanced').length>facilityDetail235(2,1,'balanced').length,quality:facilityDetail235(2,5,'full').length>facilityDetail235(2,5,'static').length,invalid:facilityDetail235(7,1)==='',stable:facilityDetail235(3,2)===facilityDetail235(3,2)}));
+    assert(Object.values(facilityDetails).every(Boolean));
+    assert.equal(await page.locator('#buildings [data-facility97="2"] [data-detail235="2"]').count(),1);
+    assert.equal(await page.locator('#directoryGrid232 [data-locate232="2"] [data-detail235="2"]').count(),1);
+
+    // Directional shadows follow facility coordinates and respect quality settings.
+    const lighting=await page.evaluate(()=>{const fs=[{i:0,n:1,tier:1},{i:1,n:0,tier:0},{i:2,n:0,building:true,tier:2}],pos=[[10,20],[30,40],[50,60]],low=lightingArt236(fs,pos,'static'),high=lightingArt236(fs,pos,'full');return {built:low.includes('data-shadow236="0"'),unbuilt:!low.includes('data-shadow236="1"'),construction:low.includes('data-shadow236="2"'),quality:high.length>low.length,movement:lightingArt236(fs,[[110,120],[30,40],[50,60]],'static').includes('translate(110 120)'),stable:low===lightingArt236(fs,pos,'static')}});
+    assert(Object.values(lighting).every(Boolean));
+    assert.equal(await page.locator('#lighting236 [data-shadow236="2"]').count(),1);
+    assert.equal(await page.locator('#lighting236').getAttribute('pointer-events'),'none');
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
