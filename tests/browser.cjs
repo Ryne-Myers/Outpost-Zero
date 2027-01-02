@@ -67,6 +67,19 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.getByRole('button',{name:'Reset view',exact:true}).click();
     assert.deepEqual(await box(),[0,0,600,310]);
 
+    // Expansion sectors derive access from research without modifying save schema.
+    assert.equal(await page.locator('#expansionLayer230 [data-sector230]').count(),2);
+    assert.equal(await page.locator('[data-sector230="east"]').getAttribute('data-open230'),'false');
+    await page.getByRole('button',{name:'Industrial frontier · Locked',exact:true}).click();
+    assert.deepEqual(await box(),[600,0,600,310]);
+    await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+    assert((await box())[0]>=600,'camera escaped sector');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,600,310]);
+    assert(await page.evaluate(()=>expansionModel230({fabrication:true,habitats:false}).map(d=>d.open).join(',')==='true,false'));
+    assert(await page.evaluate(()=>expansionModel230({fabrication:true,habitats:true}).every(d=>d.open)));
+    assert.equal(await page.locator('.sectorNav230 [data-sector="origin"]').getAttribute('aria-pressed'),'true');
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
