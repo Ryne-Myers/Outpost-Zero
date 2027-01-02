@@ -110,6 +110,23 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.evaluate(()=>plotModel230('east-7')===null));
     await page.getByRole('button',{name:'Reset view',exact:true}).click();
 
+    // Existing facilities can be relocated, not duplicated; restore synthetic research afterward.
+    assert(await page.evaluate(()=>!eligiblePlacement231(2,'east-2')));
+    const layout=await page.evaluate(()=>{const old=s.unlocked.fabrication,levels=s.l.slice();s.unlocked.fabrication=true;const moved=placeFacility231(2,'east-2'),blocked=!placeFacility231(0,'east-2'),residential=!placeFacility231(0,'south-1'),position=positions97[2].slice(),count=placements231.size;return {old,levels,moved,blocked,residential,position,count}});
+    assert(layout.moved&&layout.blocked&&layout.residential);
+    assert.deepEqual(layout.position,[900,105]);
+    assert.equal(layout.count,1);
+    assert.equal(await page.locator('[data-plot230="east-2"]').getAttribute('data-occupied231'),'true');
+    assert.equal(await page.locator('#buildings [data-facility97="2"]').count(),1);
+    assert.deepEqual(await page.evaluate(()=>s.l.slice()),layout.levels);
+    await picker.selectOption('2');
+    await page.getByRole('button',{name:'Locate',exact:true}).click();
+    assert.equal(await camera.getAttribute('data-sector230'),'east');
+    await page.keyboard.press('Escape');
+    await page.evaluate(old=>{returnFacility231(2);if(old===undefined)delete s.unlocked.fabrication;else s.unlocked.fabrication=old;renderScene97()},layout.old);
+    assert.equal(await page.locator('[data-plot230="east-2"]').getAttribute('data-occupied231'),'false');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
