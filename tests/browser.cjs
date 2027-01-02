@@ -174,6 +174,12 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     const terrain=await page.evaluate(()=>{const low=terrainDetail234('east',0,'static'),high=terrainDetail234('east',0,'full'),green=terrainDetail234('east',8,'static');return {stable:low===terrainDetail234('east',0,'static'),detail:high.length>low.length,vegetation:green.length>low.length,unique:low!==terrainDetail234('south',0,'static')}});
     assert(terrain.stable&&terrain.detail&&terrain.vegetation&&terrain.unique);
 
+    // Facility detail remains distinct, tier-aware and bounded by graphics quality.
+    const facilityDetails=await page.evaluate(()=>({unique:new Set(Array.from({length:7},(_,i)=>facilityDetail235(i,1,'balanced'))).size===7,tier:facilityDetail235(2,5,'balanced').length>facilityDetail235(2,1,'balanced').length,quality:facilityDetail235(2,5,'full').length>facilityDetail235(2,5,'static').length,invalid:facilityDetail235(7,1)==='',stable:facilityDetail235(3,2)===facilityDetail235(3,2)}));
+    assert(Object.values(facilityDetails).every(Boolean));
+    assert.equal(await page.locator('#buildings [data-facility97="2"] [data-detail235="2"]').count(),1);
+    assert.equal(await page.locator('#directoryGrid232 [data-locate232="2"] [data-detail235="2"]').count(),1);
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
