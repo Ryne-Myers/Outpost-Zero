@@ -157,6 +157,13 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(!(await page.locator('.cameraControls230').isVisible()));
     const immersiveRect=await camera.boundingBox();
     assert(immersiveRect.height>=viewport.height*.9);
+    const portraitCamera=await page.evaluate(()=>{const c=cameraBounds230(100,50,1,390/844),z=cameraZoom230(c,2,c.x+c.w/2,c.y+c.h/2);return {ratio:c.w/c.h,center:Math.abs((c.x+c.w/2)-(z.x+z.w/2))<.001,bounds:cameraBounds230(9999,9999,1,390/844)}});
+    assert(Math.abs(portraitCamera.ratio-390/844)<.001&&portraitCamera.center);
+    assert(portraitCamera.bounds.x+portraitCamera.bounds.w<=1200.001&&portraitCamera.bounds.y+portraitCamera.bounds.h<=620.001);
+    const adaptiveBox=await box();
+    assert(Math.abs(adaptiveBox[2]/adaptiveBox[3]-immersiveRect.width/immersiveRect.height)<.01);
+    await page.locator('.worldActions233').getByRole('button',{name:'Map',exact:true}).click();
+    assert.deepEqual((await box()).map(Math.round),[0,0,1200,620]);
     await page.getByRole('button',{name:'World zoom in',exact:true}).click();
     assert((await box())[2]<1200);
     await page.locator('.worldActions233').getByRole('button',{name:'Buildings',exact:true}).click();
