@@ -154,6 +154,11 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.locator('#worldResources233 button').count()===6);
     assert(await page.locator('#worldResources233 button').first().isVisible());
     assert(await page.locator('.worldActions233').isVisible());
+    assert.equal(await page.locator('.worldActions233 button svg').count(),5);
+    assert(await page.getByRole('button',{name:'Return to Origin',exact:true}).isVisible());
+    await page.getByRole('button',{name:'Return to Origin',exact:true}).click();
+    assert.equal(await camera.getAttribute('data-sector230'),'origin');
+    assert.equal(await page.locator('.worldActions233 [data-world-action238="build"]').getAttribute('aria-expanded'),'false');
     assert(!(await page.locator('.cameraControls230').isVisible()));
     const immersiveRect=await camera.boundingBox();
     assert(immersiveRect.height>=viewport.height*.9);
@@ -168,6 +173,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert((await box())[2]<1200);
     await page.locator('.worldActions233').getByRole('button',{name:'Buildings',exact:true}).click();
     assert(await page.locator('.worldPanel233').isVisible());
+    assert.equal(await page.locator('.worldActions233 [data-world-action238="build"]').getAttribute('aria-expanded'),'true');
     assert(await page.locator('.worldPanel233 [data-locate232="2"]').isVisible());
     await page.keyboard.press('Escape');
     assert(!(await page.locator('.worldPanel233').isVisible()));
