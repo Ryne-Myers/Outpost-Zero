@@ -33,6 +33,29 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.locator('#facility97-2').isVisible());
     await page.evaluate(()=>tab('colony'));
 
+    // Camera controls and gesture isolation.
+    const camera=page.locator('.colonyScene svg[data-camera230]');
+    assert.equal(await camera.count(),1);
+    const box=()=>camera.getAttribute('viewBox').then(v=>v.split(' ').map(Number));
+    assert.deepEqual(await box(),[0,0,600,310]);
+    await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+    assert((await box())[2]<600);
+    await page.evaluate(()=>renderScene97());
+    assert((await box())[2]<600,'render reset camera');
+    const before=await box(),rect=await camera.boundingBox();
+    await page.mouse.move(rect.x+rect.width*.5,rect.y+rect.height*.5);
+    await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.35,rect.y+rect.height*.5,{steps:5});
+    await page.mouse.up();
+    assert((await box())[0]>before[0],'drag did not pan');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,600,310]);
+    assert(await page.getByRole('button',{name:'Zoom out',exact:true}).isDisabled());
+    assert(await page.evaluate(()=>cameraBounds230(-50,999,9).zoom===3&&cameraBounds230(-50,999,9).x===0));
+    await page.locator('#buildings [data-facility97="2"]').click();
+    assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry/);
+    await page.keyboard.press('Escape');
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
