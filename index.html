@@ -134,6 +134,7 @@ body.visualHidden220 .colonyScene *, .colonyScene.sceneOffscreen220 *{animation-
 body.worldView233{overflow:hidden}
 body.worldView233 #colony{position:fixed;inset:0;z-index:50;margin:0;border:0;border-radius:0;background:#091526;overflow:hidden}
 body.worldView233 #colony .colonyScene{position:absolute;inset:0;border:0;touch-action:none}
+body.worldView233 .colonyScene>.cameraControls230,body.worldView233 .colonyScene>.cameraDirectory230,body.worldView233 .colonyScene>.sectorNav230,body.worldView233 .colonyScene>#plotInspector230{display:none!important}
 body.worldView233 #colony .colonyScene>svg[data-camera230]{position:absolute;inset:0;width:100%;height:100%;max-height:none;aspect-ratio:auto}
 body.worldView233 #colony>.worldHud233{display:flex;position:absolute;inset:max(8px,env(safe-area-inset-top)) 8px auto;z-index:3;flex-direction:column;gap:6px;pointer-events:none}
 body.worldView233 .worldHud233>*{pointer-events:auto}
@@ -2607,7 +2608,9 @@ const render92Base=render;render=function(init){render92Base(init);render92()};c
   worldAction('+',()=>centerZoom(c.zoom*1.25));worldActions.lastChild.setAttribute('aria-label','World zoom in');
   worldAction('−',()=>centerZoom(c.zoom/1.25));worldActions.lastChild.setAttribute('aria-label','World zoom out');
   worldAction('Map',()=>{c=cameraBounds230(0,0,.5);draw()});
-  worldAction('Buildings',()=>{if(!worldPanel.hidden){closeWorldPanel();return}worldPanel.hidden=false;worldPanel.append(directory,sectorNav,plotPanel);directory.open=true});
+  function openWorldPanel(){worldPanel.hidden=false;worldPanel.append(directory,sectorNav,plotPanel);directory.open=true}
+  worldAction('Buildings',()=>{if(!worldPanel.hidden){closeWorldPanel();return}openWorldPanel()});
+  const inspectWorldBase=inspectPlot230;inspectPlot230=function(id){inspectWorldBase(id);if(immersive)openWorldPanel()};
   function refreshWorld(){if(!immersive)return;setMarkup('worldResources233',[0,1,2,3,4,6].map(i=>'<button type="button" aria-label="'+escape94(labels[i])+'" onclick="materialSource('+i+')">'+materialIcon180(i)+'<b>'+fmt(s.r[i])+'</b></button>').join(''))}
   const worldRenderBase=renderScene97;renderScene97=function(){worldRenderBase();if(currentPage==='colony')refreshWorld()};
   const worldTabBase=tab;tab=function(k){if(k!=='colony'&&immersive)setWorld(false);worldTabBase(k)};
