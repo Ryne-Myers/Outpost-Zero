@@ -130,6 +130,23 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.locator('[data-plot230="east-2"]').getAttribute('data-occupied231'),'false');
     await page.getByRole('button',{name:'Reset view',exact:true}).click();
 
+    // Persistent layouts and multi-cell footprints.
+    const footprintCheck=await page.evaluate(()=>{const state={l:[1,1,1,1,1,1,1],unlocked:{fabrication:true},layout231:{0:'east-2',3:'east-1',5:'east-4',6:'east-6'}};return {clean:cleanLayout231(state),edge:footprint231(5,'east-3'),wide:footprint231(5,'east-4'),legacy:cleanLayout231({l:state.l,unlocked:state.unlocked}),locked:cleanLayout231({...state,unlocked:{}})}});
+    assert.deepEqual(footprintCheck.clean,{'0':'east-2','5':'east-4','6':'east-6'});
+    assert.deepEqual(footprintCheck.edge,[]);
+    assert.deepEqual(footprintCheck.wide,['east-4','east-5']);
+    assert.deepEqual(footprintCheck.legacy,{});
+    assert.deepEqual(footprintCheck.locked,{});
+    await page.evaluate(()=>{s.unlocked.fabrication=true;placeFacility231(5,'east-4')});
+    assert.equal(await page.locator('[data-plot230="east-4"]').getAttribute('data-occupied231'),'true');
+    assert.equal(await page.locator('[data-plot230="east-5"]').getAttribute('data-occupied231'),'true');
+    assert(await page.evaluate(()=>!eligiblePlacement231(0,'east-5')));
+    await page.reload();
+    await page.locator('#colonyHud210').waitFor();
+    assert.equal(await page.locator('[data-plot230="east-5"]').getAttribute('data-occupied231'),'true');
+    assert(await page.evaluate(()=>placements231.get(5)==='east-4'));
+    await page.evaluate(()=>{returnFacility231(5);delete s.unlocked.fabrication;save();renderScene97()});
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
