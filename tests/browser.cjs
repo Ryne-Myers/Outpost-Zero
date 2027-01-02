@@ -59,10 +59,12 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.keyboard.press('Escape');
 
     // Facility locator follows the actual unlocked facility list.
-    const picker=page.getByLabel('Locate facility',{exact:true});
-    assert.equal(await picker.locator('option').count(),6);
-    await picker.selectOption('2');
-    await page.getByRole('button',{name:'Locate',exact:true}).click();
+    const directory=page.locator('.cameraDirectory230');
+    await directory.locator('summary').click();
+    const cards=directory.locator('[data-locate232]');
+    assert.equal(await cards.count(),6);
+    assert.equal(await cards.locator('svg').count(),6);
+    await directory.locator('[data-locate232="2"]').click();
     assert((await box())[2]<600,'locator did not zoom');
     assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry/);
     await page.keyboard.press('Escape');
@@ -122,8 +124,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.locator('[data-plot230="east-2"]').getAttribute('data-occupied231'),'true');
     assert.equal(await page.locator('#buildings [data-facility97="2"]').count(),1);
     assert.deepEqual(await page.evaluate(()=>s.l.slice()),layout.levels);
-    await picker.selectOption('2');
-    await page.getByRole('button',{name:'Locate',exact:true}).click();
+    await directory.locator('[data-locate232="2"]').click();
     assert.equal(await camera.getAttribute('data-sector230'),'east');
     await page.keyboard.press('Escape');
     await page.evaluate(old=>{returnFacility231(2);if(old===undefined)delete s.unlocked.fabrication;else s.unlocked.fabrication=old;renderScene97()},layout.old);
