@@ -113,6 +113,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert(await page.locator('.recipeSlot210').count()>0);
     // Repeated renders must not append locked-content notices.
     await page.evaluate(()=>{if(showAdvanced95)toggleAdvanced95();tab('industry')});
+    await page.locator('#navigation210 > summary').click();
     const notice=await page.locator('#visibility95 small').innerText();
     assert.match(notice,/locked recipes hidden/);
     await page.evaluate(()=>{for(let i=0;i<100;i++)refreshVisibility95()});
