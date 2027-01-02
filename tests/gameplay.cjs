@@ -618,6 +618,62 @@ test('v0.21 production route states follow available recipe inputs',()=>{const e
 test('v0.21 technology cards use actual unlock predicates and prices',()=>{const e=engine();let before=e.state();assert.equal(e.run('technologyModel210("survey").status'),e.run('techVisual200(technologies.find(t=>t[0]==="survey")).status'));assert(e.run('technologyModel210("survey").costs.every(x=>x.need===techCosts(technologies.find(t=>t[0]==="survey"))[x.j])'));assert(e.run('technologyArt210("survey").includes("<svg")'));assert.deepEqual(e.state(),before)});
 test('v0.21 inventory drawer preserves stock and reserve semantics',()=>{const e=engine();e.run('s.r[0]=500;s.reserves[0]=200;s.r[11]=5000');e.run('masteryState();industrialState()');let before=e.state();assert.equal(e.run('materialDrawerModel210(0).free'),300);assert.equal(e.run('materialDrawerModel210(0).reserved'),200);assert.equal(e.run('materialDrawerModel210(11).fill'),null);assert(e.run('materialDrawer210(materialDrawerModel210(0)).includes("Protected stock")'));assert.deepEqual(e.state(),before);invariants(e)});
 test('v0.21 foundry catalog renders every available and locked recipe without throwing',()=>{const e=engine();e.run('showAdvanced95=true;masteryState();industrialState()');assert(e.run('manufacturing95().locked.length>0'));assert(e.run('manufacturing95().locked.every(x=>manufacturingPanel210().includes("chooseRecipe210(\x27"+x.id+"\x27)"))'));e.run('for(const t of technologies)s.unlocked[t[0]]=true');assert(e.run('manufacturing95().available.length>0'));assert(e.run('manufacturing95().available.every(x=>manufacturingPanel210().includes("chooseRecipe210(\x27"+x.id+"\x27)"))'));invariants(e)});
+
+// v0.22 living-colony regressions: visuals must observe, never drive, game state.
+test('v0.22 equipment observes work, pauses and discards stale samples',()=>{
+ const e=engine();assert.equal(e.run('equipmentWorking220(0)'),false);
+ e.run('elapsedStep(1)');assert(e.run('equipmentWorking220(0)'));assert(e.run('equipmentWorking220(2)'));assert(e.run('equipmentWorking220(4)'));
+ e.run('s.paused[0]=true;s.paused[2]=true');assert.equal(e.run('equipmentWorking220(0)'),false);assert.equal(e.run('equipmentWorking220(2)'),false);
+ e.run('elapsedStep(20)');assert.equal(e.run('facilityWork220'),null);invariants(e);
+});
+test('v0.22 visual work sampling does not change simulation results',()=>{
+ const a=engine(),b=engine();a.run('s.last=1000;s.seed170=12345');b.run('s.last=1000;s.seed170=12345');a.run('elapsedStep(1)');b.run('facilityElapsed220Base(1)');
+ assert.deepEqual(a.state(),b.state());invariants(a);
+});
+test('v0.22 cargo follows built roads, excludes power and stops when work stops',()=>{
+ const e=engine();e.run('elapsedStep(1)');assert(e.run('cargoSample220().length>0'));
+ assert(e.run('cargoSample220().every(r=>r.path[0]===r.from&&r.path.at(-1)===r.to&&r.path.every(i=>s.l[i]>0)&&!r.materials.includes(3)&&r.path.slice(1).every((i,k)=>cargoRoads220.some(([a,b])=>a===i&&b===r.path[k]||b===i&&a===r.path[k])))'));
+ e.run('s.paused[0]=true;s.paused[2]=true');assert.equal(e.run('cargoSample220().length'),0);
+ e.run('s.l[5]=0');assert.equal(e.run('cargoRoadPath220(0,5)'),null);
+});
+test('v0.22 robotics unlocks and work gate flights',()=>{
+ const e=engine();assert.equal(e.run('roboticsVisual220().count'),0);
+ e.run('s.unlocked.robotics=true;s.a=[15,20,20,15,20,10,...Array(names.length-6).fill(0)];s.r[8]=100');
+ assert.equal(e.run('roboticsVisual220().count'),1);assert.equal(e.run('roboticsVisual220().drones[0].mode'),'docked');
+ e.run('elapsedStep(1)');assert.equal(e.run('roboticsVisual220().drones[0].mode'),'deploy');
+ e.run('s.paused[5]=true');assert.equal(e.run('roboticsVisual220().drones[0].mode'),'docked');
+ e.run('s.unlocked.dronefactory=true');assert.equal(e.run('roboticsVisual220().count'),2);
+});
+test('v0.22 architecture generations retain actual upgrade thresholds',()=>{
+ const e=engine();assert(e.run('[1,5,15,30,60].every((n,k)=>architectureModel220(2,n).tier===k+1)'));
+ assert(e.run('Array.from({length:7},(_,i)=>new Set([1,2,3,4,5].map(t=>facilityArt97(i,t))).size===5).every(Boolean)'));
+ assert.equal(e.run('architectureModel220(2,60).next'),null);assert.equal(e.run('architectureModel220(2,0).next'),1);
+});
+test('v0.22 construction stages use recorded work and support older saves',()=>{
+ const e=engine();assert(e.run('start(0)'));assert.equal(e.run('constructionVisual220().stage'),0);
+ e.run('s.queue.left=s.queue.totalWork*.4');assert.equal(e.run('constructionVisual220().stage'),2);
+ e.run('s.paused[3]=true');assert(e.run('!!constructionVisual220().blocked&&!constructionVisual220().moving'));
+ e.run('delete s.queue.totalWork');assert.equal(e.run('constructionVisual220().stage'),null);
+ e.run('s.queue=null');assert.equal(e.run('constructionVisual220()'),null);invariants(e);
+});
+test('v0.22 independent climate bands and bounded settlement visuals',()=>{
+ const e=engine();let initial=JSON.parse(e.run('JSON.stringify(landscapeModel220())'));
+ e.run('s.planet.atmosphere=100');assert(e.run('landscapeModel220().clouds>0'));assert.equal(e.run('landscapeModel220().green'),initial.green);assert.equal(e.run('landscapeModel220().frost'),initial.frost);
+ e.run('Object.assign(s.planet,{temp:100,radiation:0,biosphere:100,habitats:20,pop:2000})');assert(e.run('landscapeModel220().wet'));assert.equal(e.run('landscapeModel220().frost'),0);
+ assert.equal(e.run('livingSettlement220().count'),8);assert(e.run('livingSettlement220().districts.every(d=>d.form==="urban")'));assert.equal(e.run('livingSettlement220().districts.reduce((a,d)=>a+d.capacity,0)'),2000);
+ e.run('s.planet.pop=0');assert.equal(e.run('livingSettlement220().people'),0);assert(e.run('livingSettlement220().districts.every(d=>d.form==="dome")'));
+});
+test('v0.22 orbital traffic reflects active missions, not completed ones',()=>{
+ const e=engine();assert.equal(e.run('orbitalVisual220().total'),0);
+ e.run('s.expedition={i:0,left:20};s.planet.ship=100;s.orbitalLeft=30;s.stellar.projects.dyson.stage=2');
+ assert.equal(e.run('orbitalVisual220().total'),2);assert(e.run('orbitalVisual220().relayBuilding'));assert.equal(e.run('orbitalVisual220().dyson'),2);
+ e.run('s.expedition=null;s.encounter=0;s.planet.ship=0;s.orbitalLeft=0;s.orbital=true');assert.equal(e.run('orbitalVisual220().total'),0);assert(e.run('orbitalVisual220().encounter&&orbitalVisual220().relay'));
+});
+test('v0.22 adaptive quality is independent of colony state and respects accessibility',()=>{
+ const e=engine();assert.equal(e.run('visualQuality220("auto",true,false)'),'balanced');assert.equal(e.run('visualQuality220("auto",false,false)'),'full');assert.equal(e.run('visualQuality220("full",false,true)'),'static');
+ const before=e.state();e.run('setVisualQuality220("balanced")');assert.equal(e.run('visualPreference220'),'balanced');assert.deepEqual(e.state(),before);assert(e.run('visualBudget220("balanced").people<visualBudget220("full").people'));
+});
+
 const policies={
   casual:{interval:43200,weights:[1,2,3,1,2],order:[5,2,1,0,4,6,3]},
   active:{interval:30,weights:[2,3,4,2,3],order:[2,1,5,0,4,6,3]},
