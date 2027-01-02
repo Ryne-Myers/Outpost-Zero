@@ -180,6 +180,12 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.locator('#buildings [data-facility97="2"] [data-detail235="2"]').count(),1);
     assert.equal(await page.locator('#directoryGrid232 [data-locate232="2"] [data-detail235="2"]').count(),1);
 
+    // Directional shadows follow facility coordinates and respect quality settings.
+    const lighting=await page.evaluate(()=>{const fs=[{i:0,n:1,tier:1},{i:1,n:0,tier:0},{i:2,n:0,building:true,tier:2}],pos=[[10,20],[30,40],[50,60]],low=lightingArt236(fs,pos,'static'),high=lightingArt236(fs,pos,'full');return {built:low.includes('data-shadow236="0"'),unbuilt:!low.includes('data-shadow236="1"'),construction:low.includes('data-shadow236="2"'),quality:high.length>low.length,movement:lightingArt236(fs,[[110,120],[30,40],[50,60]],'static').includes('translate(110 120)'),stable:low===lightingArt236(fs,pos,'static')}});
+    assert(Object.values(lighting).every(Boolean));
+    assert.equal(await page.locator('#lighting236 [data-shadow236="2"]').count(),1);
+    assert.equal(await page.locator('#lighting236').getAttribute('pointer-events'),'none');
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
