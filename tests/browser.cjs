@@ -50,7 +50,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert((await box())[0]>before[0],'drag did not pan');
     await page.getByRole('button',{name:'Reset view',exact:true}).click();
     assert.deepEqual(await box(),[0,0,600,310]);
-    assert(await page.getByRole('button',{name:'Zoom out',exact:true}).isDisabled());
+    assert(!(await page.getByRole('button',{name:'Zoom out',exact:true}).isDisabled()));
     assert(await page.evaluate(()=>cameraBounds230(-50,999,9).zoom===3&&cameraBounds230(-50,999,9).x===0));
     await page.locator('#buildings [data-facility97="2"]').click();
     assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry/);
@@ -73,12 +73,27 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.getByRole('button',{name:'Industrial frontier · Locked',exact:true}).click();
     assert.deepEqual(await box(),[600,0,600,310]);
     await page.getByRole('button',{name:'Zoom in',exact:true}).click();
-    assert((await box())[0]>=600,'camera escaped sector');
+    assert((await box())[0]>=0,'camera escaped world');
     await page.getByRole('button',{name:'Reset view',exact:true}).click();
     assert.deepEqual(await box(),[0,0,600,310]);
     assert(await page.evaluate(()=>expansionModel230({fabrication:true,habitats:false}).map(d=>d.open).join(',')==='true,false'));
     assert(await page.evaluate(()=>expansionModel230({fabrication:true,habitats:true}).every(d=>d.open)));
     assert.equal(await page.locator('.sectorNav230 [data-sector="origin"]').getAttribute('aria-pressed'),'true');
+    await page.getByRole('button',{name:'World overview',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,1200,620]);
+    assert(await page.getByRole('button',{name:'Zoom out',exact:true}).isDisabled());
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    const worldRect=await camera.boundingBox();
+    for(let i=0;i<2;i++){
+      await page.mouse.move(worldRect.x+worldRect.width*.85,worldRect.y+worldRect.height*.45);
+      await page.mouse.down();
+      await page.mouse.move(worldRect.x+worldRect.width*.15,worldRect.y+worldRect.height*.45,{steps:8});
+      await page.mouse.up();
+    }
+    assert((await box())[0]>=590,'camera did not cross into adjacent sector');
+    assert.equal(await camera.getAttribute('data-sector230'),'east');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,600,310]);
 
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
