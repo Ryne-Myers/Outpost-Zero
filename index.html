@@ -2558,6 +2558,25 @@ const render92Base=render;render=function(init){render92Base(init);render92()};c
  function renderPlotInspector230(){if(typeof document==='undefined')return;const panel=$('plotInspector230');if(!panel)return;const p=plotModel230(selectedPlot230);panel.hidden=!p;if(!p){setMarkup('plotInspector230','');return}const req=technologies.find(t=>t[0]===p.req)[1];setMarkup('plotInspector230','<div class="entry"><div class="line"><b>'+p.name+' · Plot '+p.index+'</b><button type="button" aria-label="Close plot details" onclick="closePlot230()">Close</button></div><p>'+ (p.open?'Surveyed land · colony layout.':'Locked · Research '+req+' to survey this land.')+'</p>'+placementControls231(p)+'<button type="button" onclick="tab(\'research\')">View research</button></div>')}
  function plotArt230(d,i){const id=d.id+'-'+(i+1),px=110+(i%3)*190,py=105+Math.floor(i/3)*110,selected=selectedPlot230===id,occupied=plotOccupant231(id);return '<g data-occupied231="'+(occupied!==null)+'" data-plot230="'+id+'" role="button" tabindex="0" aria-label="'+d.name+' plot '+(i+1)+', '+(d.open?'reserved':'locked')+'" aria-pressed="'+selected+'" style="cursor:pointer" onclick="inspectPlot230(\''+id+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();inspectPlot230(\''+id+'\')}"><path d="M'+(px-60)+' '+py+'l60 -30 60 30 -60 30Z" fill="'+(selected?'#365f62':'#172b35')+'" stroke="'+(selected?'#d1f1db':d.open?'#85b8ad':'#687783')+'" stroke-width="'+(selected?3:1.5)+'" stroke-dasharray="5 5"/><text x="'+px+'" y="'+(py+4)+'" text-anchor="middle" fill="#d0e3e6" font-size="12" pointer-events="none">'+(occupied!==null?'Occupied':d.open?'Plot '+(i+1):'Locked '+(i+1))+'</text></g>'}
 
+
+ // Original vector sprite accents. Geometry stays within the existing interactive footprint.
+ function facilityDetail235(i,t,quality='balanced'){
+  if(!Number.isInteger(i)||i<0||i>6||t<1)return '';
+  const h=21+t*9,accent=['#d5a875','#8ac9ef','#f4ae75','#e9c582','#b5c7f3','#b3c6a6','#93ead6'][i];
+  let a='<g data-detail235="'+i+'" pointer-events="none" aria-hidden="true"><ellipse cx="3" cy="7" rx="32" ry="8" fill="#12242e" opacity=".28"/>';
+  if(i===0)a+='<path d="M-30 4l10 -5 12 5 -10 6Z M14 5l10 -5 10 4 -9 5Z" fill="#8d7764" stroke="#c3ad8e"/><path d="M-23 1l9 4m32 -1 9 4" stroke="'+accent+'"/>';
+  if(i===1)a+='<path d="M-30 8L-21 13 30 2" fill="none" stroke="#243b49" stroke-width="4"/><path d="M-30 7L-21 12 30 1" fill="none" stroke="'+accent+'" stroke-width="1.2"/><rect x="23" y="-8" width="9" height="7" rx="1" fill="#345367" stroke="#97b7c7"/>';
+  if(i===2)a+='<path d="M-22 3L-7 9 23 -1" stroke="#354b56" stroke-width="4" fill="none"/><path d="M-22 2L-7 8 23 -2" stroke="'+accent+'" stroke-width="1.5" fill="none"/><rect x="-29" y="-15" width="6" height="10" rx="1" fill="#425663" stroke="#b1bec1"/>';
+  if(i===3)a+='<path d="M-28 5l9 5 12 -5m19 -2 10 5 11 -6" fill="none" stroke="'+accent+'" stroke-width="2"/><path d="M-14 '+(-h-17)+'l6 6m2 -6 6 6m2 -6 6 6" stroke="#876f48" stroke-width="1.5"/>';
+  if(i===4)a+='<path d="M-20 0L-4 8 20 -2" fill="none" stroke="'+accent+'" stroke-width="1.5"/><circle cx="-23" cy="2" r="3" fill="#334e68" stroke="#a5c9e3"/><circle cx="26" cy="-5" r="3" fill="#334e68" stroke="#a5c9e3"/>';
+  if(i===5)a+='<path d="M-26 4L-10 12 29 0" stroke="#2e4849" stroke-width="4" fill="none"/><path d="M-26 3L-10 11 29 -1" stroke="'+accent+'" stroke-width="1.2" fill="none"/><path d="M-24 -2l6 3 6 -3m5 4 6 3 6 -3" stroke="#d0d5b9" fill="none"/>';
+  if(i===6)a+='<path d="M-24 3L-8 10 27 -1" stroke="'+accent+'" stroke-width="1.5" fill="none"/><rect x="-22" y="-16" width="8" height="10" rx="1" fill="#274b52" stroke="#90b6b8"/><path d="M-20 -13h4m-4 3h4" stroke="'+accent+'"/>';
+  if(quality!=='static')for(let k=0;k<Math.min(t+1,quality==='full'?6:3);k++){let x=-18+k*7,y=2-k*2;a+='<circle cx="'+x+'" cy="'+y+'" r="1.25" fill="'+accent+'" opacity=".85"/>'}
+  if(t>=3)a+='<path d="M-31 9L-25 12M23 9L31 5" stroke="#d9e1d9" stroke-width="1.5"/>';
+  if(t>=5)a+='<path d="M-34 5V-4M34 5V-4" stroke="'+accent+'" stroke-width="2"/>';
+  return a+'</g>'
+ }
+ const facilityDetail235Base=facilityArt97;facilityArt97=function(i,t){return facilityDetail235Base(i,t)+facilityDetail235(i,t,effectiveVisual220())};
  // Original deterministic vector terrain. No external downloads or simulation RNG.
  function terrainDetail234(kind,green=0,quality='balanced'){
   const count=quality==='full'?48:quality==='static'?12:24,seed={origin:71,east:181,south:283,wilderness:397}[kind]||71;let value=seed;
