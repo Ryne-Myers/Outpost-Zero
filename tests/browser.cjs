@@ -56,6 +56,17 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry/);
     await page.keyboard.press('Escape');
 
+    // Facility locator follows the actual unlocked facility list.
+    const picker=page.getByLabel('Locate facility',{exact:true});
+    assert.equal(await picker.locator('option').count(),6);
+    await picker.selectOption('2');
+    await page.getByRole('button',{name:'Locate',exact:true}).click();
+    assert((await box())[2]<600,'locator did not zoom');
+    assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry/);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.deepEqual(await box(),[0,0,600,310]);
+
     // v0.22 visual settings and living equipment.
     assert.equal(await page.evaluate(()=>effectiveVisual220()),viewport.width<600?'balanced':'full');
     assert(await page.locator('#buildings .equipment220').count()>0);
