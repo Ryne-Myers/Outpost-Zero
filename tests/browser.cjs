@@ -220,12 +220,12 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.evaluate(()=>{s.l[2]=30;s.l[6]=0;s.queue={i:6,left:100};s.paused[3]=true;s.planet.habitats=3;s.planet.pop=150;s.planet.biosphere=80;s.planet.atmosphere=90;s.orbital=true;s.stellar.projects.dyson.stage=2;tab('colony')});
     assert.equal(await page.locator('#buildings [data-facility97="2"]').getAttribute('data-tier97'),'4');
     assert.match(await page.locator('#buildings [data-facility97="6"]').getAttribute('aria-label'),/construction blocked/);
-    assert(await page.locator('#terrain97 g').count()>0);
-    assert(await page.locator('#settlement97 .colonist97').count()>0);
-    assert.equal(await page.locator('#orbit97 > ellipse').count(),2);
-    assert.equal(await page.locator('#ship97').getAttribute('display'),'none');
+    assert(await page.locator('#planetLandscape220 [data-landscape220] g').count()>0);
+    assert(await page.locator('#settlement97 [data-resident220]').count()>0);
+    assert.equal(await page.locator('#orbit97 [data-dyson220]').getAttribute('data-dyson220'),'2');
+    assert.equal(await page.locator('#orbit97 [data-flight220]').count(),0);
     await page.evaluate(()=>{s.expedition={i:0,left:100};renderScene97()});
-    assert.equal(await page.locator('#ship97').getAttribute('display'),'inline');
+    assert(await page.locator('#orbit97 [data-flight220]').count()>0);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'colony horizontal overflow');
     await page.evaluate(()=>{s.queue=null;s.paused[3]=false;s.expedition=null;tab('automation')});
     // Advanced autonomy controls: authorization, persistence and manual stop.
