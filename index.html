@@ -1325,7 +1325,7 @@ const render92Base=render;render=function(init){render92Base(init);render92()};c
  function contactReady140(id,choice){if(!Object.hasOwn(contactDefs140,id)||!Object.hasOwn(contactDefs140[id].choices,choice))return false;let q=factionState140(id),d=contactDefs140[id].choices[choice];return has('trade99')&&q?.discovered&&!q.contacted&&Object.entries(d.cost).every(([j,n])=>available(j)>=n)}
  function resolveContact140(id,choice){if(!contactReady140(id,choice))return false;let q=factionState140(id),d=contactDefs140[id].choices[choice];for(let [j,n] of Object.entries(d.cost))s.r[j]-=n;q.contacted=true;q.contactChoice=choice;factionEarn140(id,'contact');s.discoveries.push('First contact with '+factionDefs140[id].name+': '+d.name+'.');report94('First contact established: '+factionDefs140[id].name);save();render(false);return true}
  function contactPanel140(id){let q=factionState140(id),d=contactDefs140[id];if(!q?.discovered||!d)return '';if(q.contacted){let choice=d.choices[q.contactChoice];return '<details><summary>First contact · Established</summary><p>'+escape94(choice?choice.reply:'Diplomatic relations established.')+'</p>'+(choice?'<p>Recorded approach: '+escape94(choice.name)+'</p>':'')+'</details>'}return '<details><summary>First contact · Available</summary><p>'+escape94(d.message)+'</p><p class="muted">Choose one approach. Each grants 15 trust and opens future diplomacy. Costs use Origin materials above protected reserves. No deadline; you can return later.</p>'+Object.entries(d.choices).map(([key,o])=>'<div class="costbox"><b>'+escape94(o.name)+'</b><p>'+escape94(o.desc)+'</p>'+factionCost140(o.cost)+'<button '+(contactReady140(id,key)?'':'disabled')+' onclick="resolveContact140(\''+id+'\',\''+key+'\')">Authorize first contact</button></div>').join('')+'</details>'}
- function factionMarkup140(markup){let root=$('factions140Body');if(root.dataset.markup===markup)return;let opened=new Set(Array.from(root.querySelectorAll('details[open]')).map(d=>(d.closest('[id^="faction140-"]')?.id||'')+'|'+(d.querySelector('summary')?.textContent||'').split(' · ')[0]));setMarkup('factions140Body',markup);for(let d of root.querySelectorAll('details'))if(opened.has((d.closest('[id^="faction140-"]')?.id||'')+'|'+(d.querySelector('summary')?.textContent||'').split(' · ')[0]))d.open=true}
+ function factionMarkup140(markup){let root=$('factions140Body');if(root.dataset.markup===markup)return;if(root.dataset.pointer140==='active'){root.dataset.pending140='1';return;}let opened=new Set(Array.from(root.querySelectorAll('details[open]')).map(d=>(d.closest('[id^="faction140-"]')?.id||'')+'|'+(d.querySelector('summary')?.textContent||'').split(' · ')[0]));setMarkup('factions140Body',markup);for(let d of root.querySelectorAll('details'))if(opened.has((d.closest('[id^="faction140-"]')?.id||'')+'|'+(d.querySelector('summary')?.textContent||'').split(' · ')[0]))d.open=true}
 
 
  // Accord benefits are fixed, modest and permanent; one agreement per faction.
@@ -2575,6 +2575,14 @@ const render92Base=render;render=function(init){render92Base(init);render92()};c
   if(t>=3)a+='<path d="M-31 9L-25 12M23 9L31 5" stroke="#d9e1d9" stroke-width="1.5"/>';
   if(t>=5)a+='<path d="M-34 5V-4M34 5V-4" stroke="'+accent+'" stroke-width="2"/>';
   return a+'</g>'
+ }
+ // Avoid replacing diplomacy buttons between pointerdown and click during periodic simulation renders.
+ if(typeof document!=='undefined'){
+  const root=$('factions140Body');
+  if(root){let timer;const release=()=>{clearTimeout(timer);timer=setTimeout(()=>{delete root.dataset.pointer140;if(root.dataset.pending140){delete root.dataset.pending140;renderFactions140()}},0)};
+   root.addEventListener('pointerdown',e=>{if(e.target.closest('button')){clearTimeout(timer);root.dataset.pointer140='active';timer=setTimeout(()=>{delete root.dataset.pointer140;delete root.dataset.pending140;renderFactions140()},2000)}},true);
+   document.addEventListener('pointerup',release,true);document.addEventListener('pointercancel',release,true);
+  }
  }
  const facilityDetail235Base=facilityArt97;facilityArt97=function(i,t){return facilityDetail235Base(i,t)+facilityDetail235(i,t,effectiveVisual220())};
  // Original deterministic vector terrain. No external downloads or simulation RNG.
