@@ -19,8 +19,8 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     page.on('pageerror',e=>errors.push(e.message));
     page.on('dialog',d=>d.accept());
     await page.goto(url);
-    await page.locator('#next95 h3').waitFor({timeout:10000});
-    assert.match(await page.locator('#next95 h3').innerText(),/Mineral surveying/i);
+    await page.locator('#colonyHud210').waitFor({timeout:10000});
+    assert.match(await page.locator('#colonyHud210 .hudMission210').innerText(),/Mineral surveying/i);
     assert.equal(await page.locator('nav button').count(),5);
     // Living colony: inspect a real facility, including keyboard activation.
     assert.equal(await page.locator('#buildings [data-facility97]').count(),6);
@@ -28,13 +28,18 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('#buildings [data-facility97="2"]').focus();
     await page.keyboard.press('Enter');
     assert.match(await page.locator('#sceneSelection97').innerText(),/Foundry · Level 1/);
+    await page.locator('#sceneSelection97 details summary').click();
     await page.locator('#sceneSelection97 button').filter({hasText:'Inspect upgrades'}).click();
     assert(await page.locator('#facility97-2').isVisible());
     await page.evaluate(()=>tab('colony'));
 
     // v0.18 surface controls, resource icons and touch layout.
-    assert.match(await page.title(),/v0\.20\.0/);
+    assert.match(await page.title(),/v0\.21\.0/);
+    assert(!(await page.locator('#telemetry180').isVisible()));
+    await page.locator('#telemetryDrawer210 summary').click();
     assert(await page.locator('#telemetry180').isVisible());
+    await page.locator('#telemetryDrawer210 summary').click();
+    await page.evaluate(()=>document.querySelector('.colonySecondary200').open=true);
     assert(await page.locator('#early190').isVisible());
     assert.match(await page.locator('#early190').innerText(),/FLIGHT PLAN/i);
     assert(await page.locator('#resourceStrip .ozMaterialGlyph180').count()>0);
@@ -42,19 +47,22 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.locator('#surfaceHeader180 button[aria-pressed="true"]').innerText(),'Survey');
     assert(await page.locator('#surfaceOverlay180 g').count()>0);
     await page.locator('#surfaceHeader180').getByRole('button',{name:'Surface',exact:true}).click();
-    assert.equal(await page.locator('#surfaceOverlay180 g').count(),0);
+    assert(await page.locator('#surfaceOverlay180 [data-route210]').count()>0);
+    await page.evaluate(()=>document.querySelector('#shortcuts210').open=true);
     await page.locator('#quick180').getByRole('button',{name:'Materials',exact:true}).click();
-    assert.equal(await page.locator('#pageLabel180').innerText(),'Resources');
+    assert(await page.locator('#inventory').isVisible());
+    await page.evaluate(()=>document.querySelector('#shortcuts210').open=true);
     await page.locator('#quick180').getByRole('button',{name:'Colony view',exact:true}).click();
     assert(await page.locator('#surfaceHeader180').isVisible());
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'visual shell horizontal overflow');
     // Follow a real objective, then a material dependency back into production.
+    await page.evaluate(()=>document.querySelector('.colonySecondary200').open=true);
     await page.locator('#next95').getByRole('button',{name:'Go to objective',exact:true}).click();
     await page.locator('#research').waitFor({state:'visible'});
     assert(await page.locator('#tech95-survey').isVisible());
     await page.locator('#tech95-survey button[onclick^="materialSource"]').first().click();
     await page.locator('#material95 h3').waitFor();
-    await page.locator('#material95 button').filter({hasText:'Open production source'}).click();
+    await page.locator('#material95 button').filter({hasText:'Source'}).click();
     await page.locator('#skillDetailPage').waitFor({state:'visible'});
     // v0.20 visual navigation, selection and local scroll stability.
     await page.evaluate(()=>tab('milestones'));
@@ -71,6 +79,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.locator('.inventorySlot200').first().click();
     assert(await page.locator('#material95 h3').isVisible());
     await page.evaluate(()=>tab('industry'));
+    await page.locator('#network210 summary').click();
     await page.getByLabel('Trace material',{exact:true}).selectOption('2');
     assert(await page.locator('#flow200 .flowGraph200 svg').isVisible());
     await page.evaluate(()=>{let el=document.querySelector('#flow200 .flowGraph200');el.scrollLeft=30;let x=el.scrollLeft;s.r[0]+=1;renderFlow200();if(document.querySelector('#flow200 .flowGraph200').scrollLeft!==x)throw Error('Graph scroll lost')});
@@ -83,6 +92,25 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.evaluate(()=>tab('fleets'));
     assert(await page.locator('#fleetVisual200').isVisible());
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'v0.20 horizontal overflow');
+    // Visual-first controls are real and detailed guidance stays optional.
+    await page.evaluate(()=>tab('colony'));
+    assert(await page.locator('#facilitySignals210 [data-signal210]').count()>=6);
+    await page.locator('#sceneControls97 button[onclick="selectFacility97(2)"]').click();
+    assert(await page.locator('.facilityDrawer210').isVisible());
+    await page.keyboard.press('Escape');
+    assert(!(await page.locator('#sceneSelection97').isVisible()));
+    await page.evaluate(()=>tab('research'));
+    assert(await page.locator('.galleryCard210').count()>0);
+    await page.locator('.galleryCard210').first().click();
+    assert(await page.locator('.researchFocus210').isVisible());
+    await page.evaluate(()=>tab('inventory'));
+    await page.locator('.inventorySlot210').first().click();
+    assert(await page.locator('.materialDrawer210').isVisible());
+    await page.locator('[aria-label="Close material details"]').click();
+    assert(!(await page.locator('#material95').isVisible()));
+    await page.evaluate(()=>tab('industry'));
+    assert(await page.locator('.recipeWorkbench210').isVisible());
+    assert(await page.locator('.recipeSlot210').count()>0);
     // Repeated renders must not append locked-content notices.
     await page.evaluate(()=>{if(showAdvanced95)toggleAdvanced95();tab('industry')});
     const notice=await page.locator('#visibility95 small').innerText();
@@ -96,11 +124,14 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     // Contextual lessons are optional and persist across reload.
     await page.evaluate(()=>tab('industry'));
     assert.match(await page.locator('#tips96 h3').innerText(),/Manufacturing earns/);
+    await page.evaluate(()=>document.querySelector('#help210').open=true);
     await page.locator('#tips96 button').filter({hasText:'Dismiss tip'}).click();
     assert(await page.evaluate(()=>dismissedTips96.manufacturing));
     await page.evaluate(()=>skillView('detail',2));
+    await page.evaluate(()=>document.querySelector('#xpGuide96').closest('details').open=true);
     assert.match(await page.locator('#xpGuide96').innerText(),/0.24 discipline XP/);
     await page.evaluate(()=>materialSource(9));
+    await page.locator('#material95 .materialDetails210 > summary').click();
     await page.locator('#material95 summary').filter({hasText:'Production dependency tree'}).click();
     assert(await page.locator('#material95 .chain96').count()>1);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
@@ -203,7 +234,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(await page.evaluate(()=>s.command94.level),35);
     // Civilization: real navigation, rename, permanent choices, construction and archive.
     await page.evaluate(()=>{s.planet.pop=100;s.planet.habitats=3;s.planet.atmosphere=60;s.planet.temp=60;s.planet.radiation=40;s.planet.biosphere=60;s.planet.education=20;s.r.fill(storage());s.reserves={};tab('colony')});
-    await page.locator('.colonySecondary200 summary').click();
+    await page.evaluate(()=>document.querySelector('.colonySecondary200').open=true);
     await page.locator('#civic120Overview').getByRole('button',{name:'Civilization ↗'}).click();
     assert(await page.locator('#civilization').isVisible());
     await page.locator('#identity120 summary').click();
@@ -314,6 +345,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
 
     // Galactic legacy: earned objective, specialization, construction, chronicle and reload.
     await page.evaluate(()=>{for(let id of coreWorlds99){awardTrade130(id,'demand');awardTrade130(id,'contract');world94(id).earned=true} s.reputation130.rank=3;s.stellar.projects.dyson.stage=3;s.l[5]=100;s.r.fill(storage());s.reserves={};tab('milestones');render(false)});
+    await page.evaluate(()=>document.querySelector('#grand160ObjectiveLink').closest('details').open=true);
     await page.locator('#grand160ObjectiveLink').getByRole('button',{name:'Open galactic legacy',exact:true}).click();
     assert(await page.locator('#grandLegacy').isVisible());
     await page.locator('#grand160-industry').getByRole('button',{name:'Claim grand objective',exact:true}).click();
@@ -351,6 +383,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
 
     // v0.18 expanded visuals, traffic mode, faction branding and achievement archive.
     await page.evaluate(()=>{tab('environment');render(false)});
+    await page.evaluate(()=>document.querySelector('#climate180').closest('details').open=true);
     assert(await page.locator('#climate180 svg').isVisible());
     assert.match(await page.locator('#climate180').innerText(),/Planetary observation/i);
     await page.evaluate(()=>{tab('planets');render(false)});
@@ -394,7 +427,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     assert.equal(exported.worlds.vulcan.contract130.claimed,true);
     // Verify preference and game save across reload.
     await page.reload();
-    await page.locator('#next95').waitFor();
+    await page.locator('#colonyHud210').waitFor();
     assert.equal(await page.evaluate(()=>showAdvanced95),true);
     assert.equal(await page.evaluate(()=>dismissedTips96.manufacturing),true);
     assert.equal(await page.evaluate(()=>s.command94.level),35);
