@@ -96,7 +96,7 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/ht
     await page.evaluate(()=>tab('colony'));
     assert(await page.locator('#facilitySignals210 [data-signal210]').count()>=6);
     await page.locator('#sceneControls97 button[onclick="selectFacility97(2)"]').click();
-    assert(await page.locator('.facilityDrawer210').isVisible());
+    assert(await page.locator('#sceneSelection97 .facilityDrawer210').isVisible());
     await page.keyboard.press('Escape');
     assert(!(await page.locator('#sceneSelection97').isVisible()));
     await page.evaluate(()=>tab('research'));
